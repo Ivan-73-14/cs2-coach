@@ -1,0 +1,7 @@
+.venv/
+app/target/
+__pycache__/
+*.dem
+*.dem.bz2
+dist/
+admin/mallas_originales/

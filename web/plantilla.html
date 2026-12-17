@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CS2 Coach</title>
+<meta name="claude:search" content="Página de descarga e instrucciones de CS2 Coach, un entrenador gratuito para Counter-Strike 2 que analiza tus partidas en tu PC. Botones de descarga para Windows y Linux, pasos de instalación, qué mide y preguntas frecuentes. Fondo azul oscuro con una ficha de ejemplo de un jugador con su nivel por apartados.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f6fb,#0a0f17);--band:light-dark(#ffffff,#0f1621);--card:light-dark(#ffffff,#141c29);--line:light-dark(#d9e1ec,#223044);--ink:light-dark(#0c1422,#e8eef6);--mute:light-dark(#4f5d72,#93a1b5);--blue:#2f7df6;--blue-d:light-dark(#1c5fcc,#7fb0ff);--gold:#f2b84b;--good:#1f9d3a;--bad:#d94b4b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Barlow,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(40px,6vw,58px);font-style:italic;font-weight:700}
+h2{font-size:clamp(30px,4vw,40px);font-weight:700;margin-bottom:18px}
+h3{font-size:22px;font-weight:600;margin-bottom:6px}
+a{color:var(--blue-d)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+header{background:linear-gradient(160deg,#0d1b33 0%,#0a0f17 70%);color:#e8eef6;padding:28px 0 56px}
+nav{display:flex;align-items:center;gap:12px;margin-bottom:44px}
+nav img{width:44px;height:44px;border-radius:10px}
+nav b{font:700 24px "Barlow Condensed",sans-serif;font-style:italic}
+nav .links{margin-left:auto;display:flex;gap:18px;flex-wrap:wrap}
+nav .links a{color:#b9c7da;text-decoration:none;font-weight:500}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:44px;align-items:center}
+.hero p{font-size:18.5px;color:#c4d0e0;max-width:520px;margin:18px 0 26px}
+.dl{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:12px 22px;border-radius:10px;font-weight:600;text-decoration:none;font-size:17px}
+.btn.main{background:var(--blue);color:#fff}
+.btn.main:hover{background:#1f6ae0}
+.btn.alt{border:1px solid #3a4c66;color:#dbe5f2}
+.btn:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.small{font-size:14px;color:#8fa0b8;margin-top:12px}
+.shot{background:#111925;border:1px solid #26354b;border-radius:16px;padding:20px;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+.shot .top{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:14px}
+.shot .nm{font:700 24px "Barlow Condensed",sans-serif}
+.shot .sb{color:#8fa0b8;font-size:13.5px}
+.ranks{display:flex;gap:14px}
+.ranks div{font-size:11.5px;color:#8fa0b8;text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+.pr{display:inline-block;font:italic 700 26px "Barlow Condensed",sans-serif;padding:2px 14px;transform:skewX(-12deg);color:#0b1220;margin-top:3px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.cat{background:#161f2d;border:1px solid #233246;border-radius:10px;padding:10px 12px;font-size:13.5px;color:#c4d0e0}
+.cat b{display:flex;justify-content:space-between;align-items:center;color:#e8eef6;font-size:14.5px;margin-bottom:6px}
+.cat i{font-style:normal;display:flex;justify-content:space-between;align-items:center;gap:6px;padding:3px 0;line-height:1.25}
+.cat i>span:last-child{white-space:nowrap}
+.eq{font:italic 700 13.5px "Barlow Condensed",sans-serif;padding:0 7px;transform:skewX(-12deg);display:inline-block;color:#0b1220}
+.up{background:#3ccf5a}.mid{background:#a9b6c8}.down{background:#ef6b6b}
+.note{font-size:13px;color:#8fa0b8;margin-top:10px}
+section{padding:64px 0}
+section.band{background:var(--band);border-block:1px solid var(--line)}
+.feat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
+.feat p,.steps p,.faq p{color:var(--mute);margin:0}
+.tabs{display:flex;gap:8px;margin-bottom:22px;flex-wrap:wrap}
+.tabs button{font:600 16px Barlow,sans-serif;min-height:44px;padding:8px 18px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.tabs button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:14px;counter-reset:s}
+.steps li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:16px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.steps li::before{counter-increment:s;content:counter(s);width:44px;height:44px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font:700 22px "Barlow Condensed",sans-serif}
+.steps b{display:block;font-size:17.5px;margin-bottom:2px}
+code{background:light-dark(#e8eef7,#1b2536);padding:2px 6px;border-radius:5px;font-size:14.5px;overflow-wrap:anywhere}
+pre{background:light-dark(#e8eef7,#1b2536);padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:14px;margin:8px 0 0}
+.faq{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 40px}
+.share{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:center}
+.quote{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:10px;padding:16px 18px;font-size:15px;white-space:pre-line;color:var(--mute)}
+footer{padding:30px 0 50px;color:var(--mute);font-size:14px}
+[hidden]{display:none!important}
+@media(max-width:900px){.hero,.share{grid-template-columns:minmax(0,1fr)}.feat,.faq{grid-template-columns:minmax(0,1fr)}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}nav .links{display:none}}
+@media(max-width:480px){.grid{grid-template-columns:minmax(0,1fr)}.shot .top{flex-direction:column;align-items:flex-start}}
+.ss{background:#1e6fc8;color:#fff;border-radius:6px;padding:18px 20px;max-width:440px;margin-top:12px;font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+.ss-t{font-size:22px;font-weight:300;margin-bottom:10px}.ss-p{font-size:13.5px;opacity:.95}
+.ss-l{margin-top:10px;font-size:13.5px;display:flex;align-items:center;gap:8px}
+.ss-b{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.ss-btn{border:2px solid #fff;padding:5px 14px;font-size:13.5px;display:inline-flex;align-items:center;gap:8px}
+.ss-on{box-shadow:0 0 0 3px var(--gold)}
+.ss-mark{background:var(--gold);color:#0b1220;border-radius:50%;width:22px;height:22px;display:inline-grid;place-items:center;font-weight:800;font-size:13px;flex:none}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <nav><img src="data:image/png;base64,__ICON__" alt=""><b>CS2 Coach</b>
+      <div class="links"><a href="#instalar">Instalar</a><a href="#que-mide">Qué mide</a><a href="#preguntas">Preguntas</a></div></nav>
+    <div class="hero">
+      <div>
+        <h1>Tu entrenador de CS2, gratis y en tu PC</h1>
+        <p>Cuando cierras CS2 descarga tus partidas, las analiza en segundos y te dice a qué nivel jugaste en cada apartado (puntería, movimiento, utilidad…) y qué mejorar. Sin cuentas, sin pegar códigos y sin tocar el juego.</p>
+        <div class="dl">
+          <a class="btn main" href="__URL__/CS2Coach.exe">Descargar para Windows</a>
+          <a class="btn alt" href="__URL__/cs2coach-linux">Linux</a>
+        </div>
+        <div class="small">Versión __VER__ · 7 MB · se actualiza sola</div>
+      </div>
+      <div class="shot" aria-label="Ejemplo de ficha de un jugador">
+        <div class="top">
+          <div><div class="nm">Tu ficha de la partida</div><div class="sb">Anubis 13–9 · 15/15/9 · ADR 111</div></div>
+          <div class="ranks"><div>Premier<br><span class="pr" style="background:#b9c3d3">4.578</span></div><div>Jugaste como<br><span class="pr" style="background:#8fbaff">5.600</span></div></div>
+        </div>
+        <div class="grid" id="demo"></div>
+        <div class="note">Ejemplo. Cada número es el Premier de la gente que juega así en ese apartado.</div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section id="que-mide">
+  <div class="wrap">
+    <h2>Qué te dice después de cada partida</h2>
+    <div class="feat">
+      <div><h3>A qué nivel juegas cada cosa</h3><p>Puntería, movimiento, conciencia, utilidad y juego en equipo, comparados con jugadores reales de todos los rangos de Premier. Así ves qué te frena: a lo mejor tienes mira de 10.000 y te mueves como un 3.000.</p></div>
+      <div><h3>Consejos de tu nivel</h3><p>Dos o tres cosas concretas para trabajar: si miras al suelo al moverte, si haces ruido cerca de enemigos, si no reaccionas cuando cae un compañero, si te mueres con granadas sin tirar…</p></div>
+      <div><h3>Cómo jugaron los demás</h3><p>Pulsa en cualquier jugador de la partida para ver su ficha completa. Con un botón la copias para mandársela por Discord o WhatsApp.</p></div>
+      <div><h3>Lectura táctica</h3><p>Por qué perdisteis las rondas (trades que no llegaron, asomar de uno en uno a la AWP, post-plants…), las tendencias del rival y un mapa 2D para ver cada ronda.</p></div>
+      <div><h3>Recomendación de compra</h3><p>Opcional: al abrir el menú de compra (B) se iluminan las casillas recomendadas según tu dinero, la ronda y el lado: eco, force o compra completa.</p></div>
+      <div><h3>Tu progreso</h3><p>Historial de partidas con tu Premier y el nivel al que jugaste cada una. Ocupa poquísimo: solo guarda un resumen de unos KB por partida.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="instalar">
+  <div class="wrap">
+    <h2>Instalarlo</h2>
+    <div class="tabs" role="tablist">
+      <button id="t-win" role="tab" aria-selected="true" aria-controls="p-win">Windows</button>
+      <button id="t-lin" role="tab" aria-selected="false" aria-controls="p-lin">Linux</button>
+    </div>
+    <ol class="steps" id="p-win" role="tabpanel">
+      <li><div><b>Descárgalo</b><p><a href="__URL__/CS2Coach.exe">CS2Coach.exe</a> (5 MB). Descárgalo solo de esta página o de <a href="__REPO__/releases/latest">GitHub</a>. No hace falta nada más.</p></div></li>
+      <li><div><b>Ábrelo</b><p>Mientras el programa no tenga firma digital (la estamos tramitando), Windows enseña este aviso azul la primera vez. Es normal en programas nuevos: pulsa <b style="display:inline">Más información</b> y luego <b style="display:inline">Ejecutar de todas formas</b>.</p>
+        <div class="ss" role="img" aria-label="Aviso de Windows: pulsa Más información y luego Ejecutar de todas formas">
+          <div class="ss-t">Windows protegió su PC</div>
+          <div class="ss-p">Microsoft Defender SmartScreen impidió el inicio de una aplicación no reconocida. Ejecutar esta aplicación puede poner en riesgo su PC.</div>
+          <div class="ss-l"><span class="ss-mark">1</span><u>Más información</u></div>
+          <div class="ss-p" style="margin-top:10px">Aplicación: CS2Coach.exe<br>Editor: Editor desconocido</div>
+          <div class="ss-b"><span class="ss-btn ss-on"><span class="ss-mark">2</span>Ejecutar de todas formas</span><span class="ss-btn">No ejecutar</span></div>
+        </div>
+        <p style="margin-top:10px">Después se instala solo (sin preguntar nada), crea un acceso en el menú Inicio, arranca con Windows y te enseña una pantalla de bienvenida. Ya puedes borrar el archivo descargado.</p>
+        <p style="margin-top:8px">¿Quieres comprobar que el archivo es el bueno? Compara su huella con la de <a href="__REPO__/releases/latest">la versión en GitHub</a> (<code>SHA256SUMS.txt</code>), o súbelo a <a href="https://www.virustotal.com/">VirusTotal</a>.</p></div></li>
+      <li><div><b>Juega como siempre</b><p>Deja Steam abierto y juega Premier, competitivo o compañeros. Cuando cierres CS2, el programa descarga tus últimas partidas, las analiza y te avisa con una notificación.</p></div></li>
+      <li><div><b>Mira tu ficha</b><p>Ábrelo desde el menú Inicio («CS2 Coach»). En <b style="display:inline">Ajustes</b> pon el DPI de tu ratón para que también te aconseje sobre la sensibilidad, y activa si quieres la recomendación de compra (para verla encima del juego, pon CS2 en «Ventana a pantalla completa» y reinícialo una vez).</p></div></li>
+    </ol>
+    <ol class="steps" id="p-lin" role="tabpanel" hidden>
+      <li><div><b>Descárgalo y dale permiso</b><pre>chmod +x cs2coach-linux
+mkdir -p ~/.local/bin && mv cs2coach-linux ~/.local/bin/cs2coach</pre></div></li>
+      <li><div><b>Arráncalo con la sesión</b><p>Añade <code>~/.local/bin/cs2coach --servicio</code> al inicio automático de tu escritorio (o como servicio de usuario de systemd). Se queda vigilando con unos 12 MB de memoria.</p></div></li>
+      <li><div><b>Abre el panel</b><p>Ejecuta <code>cs2coach</code> sin nada más y se abre el panel en una ventana de Chromium, Chrome, Brave o Edge. Necesitas Steam abierto y <code>curl</code> instalado. La recomendación de compra encima del juego necesita <code>python-gobject</code> y <code>gtk-layer-shell</code> (compositores Wayland con layer-shell, como Hyprland o KDE).</p></div></li>
+    </ol>
+  </div>
+</section>
+
+<section id="preguntas">
+  <div class="wrap">
+    <h2>Preguntas</h2>
+    <div class="faq">
+      <div><h3>¿Me pueden banear (VAC)?</h3><p>No. No lee la memoria del juego ni se inyecta en él. Analiza las demos que Valve guarda de cada partida, después de jugarla. La recomendación de compra usa Game State Integration, la vía oficial de Valve que usan también los overlays de streaming.</p></div>
+      <div><h3>¿Quita rendimiento?</h3><p>No. Mientras juegas no analiza nada. El análisis empieza al cerrar CS2 y tarda unos segundos por partida.</p></div>
+      <div><h3>¿Qué datos envía?</h3><p>Datos de cada partida <b style="display:inline">sin nombres ni SteamID</b> a una base común que calibra los niveles y aprende qué funciona en cada rango: las métricas de los 10 jugadores, las compras de cada ronda y los recorridos por el mapa. Nunca la demo, voz, chat ni nada de tu PC. Se puede apagar en Ajustes. Todo el detalle, en <a href="__REPO__/blob/main/PRIVACIDAD.md">la página de privacidad</a>.</p></div>
+      <div><h3>No me salen partidas</h3><p>Valve solo guarda las de Premier, competitivo y compañeros de los últimos días, y para pedirlas hay que tener Steam abierto y CS2 cerrado. También puedes descargar una demo desde CS2 (Ver partidas) o meter archivos .dem en la carpeta de demos del programa (Ajustes → Abrir carpeta).</p></div>
+      <div><h3>¿Cuánto cuesta?</h3><p>Nada. Ni cuentas, ni anuncios, ni versión de pago.</p></div>
+      <div><h3>¿Cómo lo desinstalo?</h3><p>Ajustes → <b style="display:inline">Desinstalar</b>. Borra el programa, sus datos, el acceso del menú Inicio y el arranque con Windows.</p></div><div><h3>¿Es de fiar?</h3><p>El código es abierto y está en <a href="__REPO__">GitHub</a>; cada versión la compila GitHub desde ese código y publica sus huellas. No lee la memoria del juego ni se inyecta en él (no da VAC).</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap share">
+    <div><h2>¿Te lo ha pasado un amigo?</h2><p style="color:var(--mute);margin:0">Si alguien te ha mandado tu ficha de una partida, instálalo y tendrás la tuya de cada partida, con consejos y tu evolución. Y si quieres, puedes pasarles la suya a tus compañeros desde el propio programa.</p>
+      <div class="dl" style="margin-top:20px"><a class="btn main" href="__URL__/CS2Coach.exe">Descargar para Windows</a></div></div>
+    <div class="quote">Álex, esta es tu ficha de la partida de Anubis 13-9 según CS2 Coach:
+• Jugaste como 5600 (tu Premier: 4578) · 15/15/9 · ADR 111
+• Lo mejor: valor de la utilidad, preaim (3,8°)
+• A mejorar: mirar al suelo (14,2 %), reacción al minimapa</div>
+  </div>
+</section>
+
+<footer><div class="wrap">CS2 Coach no está afiliado a Valve. Counter-Strike es una marca de Valve Corporation.</div></footer>
+
+<script>
+{
+  const demo = [
+    ["Impacto", 5500, [["ADR", "111", 7250], ["K/D", "1,00", 4200]]],
+    ["Puntería", 4450, [["Preaim", "3,8°", 7850], ["Reacción", "391 ms", 4000], ["Strafe", "66 %", 5050]]],
+    ["Movimiento", 4400, [["Ruido", "0,32", 2100], ["Mira al suelo", "14 %", 2350]]],
+    ["Conciencia", 3550, [["Minimapa", "28 %", 2900], ["Espalda", "7 %", 4350]]],
+    ["Utilidad", 12350, [["Por ronda", "3,02", 12350]]],
+    ["Equipo", 3850, [["Tradeado", "13 %", 3850]]],
+  ];
+  const ref = 4578, cls = e => e > ref * 1.1 ? "up" : e < ref * 0.9 ? "down" : "mid";
+  const n = x => x.toLocaleString("es-ES");
+  document.getElementById("demo").innerHTML = demo.map(([c, e, ms]) =>
+    `<div class="cat"><b>${c}<span class="eq ${cls(e)}">${n(e)}</span></b>${ms.map(([k, v, q]) => `<i><span>${k}</span><span>${v} <span class="eq ${cls(q)}">${n(q)}</span></span></i>`).join("")}</div>`).join("");
+  const tabs = [["t-win", "p-win"], ["t-lin", "p-lin"]];
+  const show = id => tabs.forEach(([t, p]) => { const on = t === id; document.getElementById(t).setAttribute("aria-selected", on); document.getElementById(p).hidden = !on; });
+  tabs.forEach(([t]) => document.getElementById(t).onclick = () => show(t));
+  if (/Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)) show("t-lin");
+}
+</script>
+</body>
+</html>

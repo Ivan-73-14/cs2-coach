@@ -1,0 +1,90 @@
+# Compila CS2 Coach desde el código fuente en los servidores de GitHub y publica la versión con sus huellas SHA-256.
+# Se lanza al subir una etiqueta vX.Y.Z (debe coincidir con app/Cargo.toml).
+# Firma: cuando SignPath Foundation apruebe el proyecto, el paso "Firmar (SignPath)" envía el .exe a firmar
+# (necesita los secretos SIGNPATH_API_TOKEN y SIGNPATH_ORGANIZATION_ID y la variable SIGNPATH_ACTIVO=1).
+name: Publicar versión
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  compilar:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Comprobar versión
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' app/Cargo.toml)
+          test "v$v" = "${GITHUB_REF_NAME}" || { echo "La etiqueta ${GITHUB_REF_NAME} no coincide con Cargo.toml ($v)"; exit 1; }
+
+      - name: Rust + MinGW
+        run: |
+          sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+          rustup toolchain install stable --profile minimal --target x86_64-pc-windows-gnu
+          rustup default stable
+
+      - name: Compilar Linux
+        working-directory: app
+        run: cargo build --release --locked
+
+      - name: Compilar Windows
+        working-directory: app
+        run: cargo build --release --locked --target x86_64-pc-windows-gnu
+
+      - name: Preparar archivos
+        run: |
+          mkdir -p dist
+          cp app/target/release/cs2coach dist/cs2coach-linux
+          cp app/target/x86_64-pc-windows-gnu/release/cs2coach.exe dist/CS2Coach.exe
+
+      - name: Subir el .exe sin firmar para SignPath
+        id: sinfirmar
+        if: vars.SIGNPATH_ACTIVO == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: CS2Coach-sin-firmar
+          path: dist/CS2Coach.exe
+
+      - name: Firmar (SignPath)
+        if: vars.SIGNPATH_ACTIVO == '1'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: cs2-coach
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.sinfirmar.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist-firmado
+
+      - name: Usar el .exe firmado
+        if: vars.SIGNPATH_ACTIVO == '1'
+        run: cp dist-firmado/CS2Coach.exe dist/CS2Coach.exe
+
+      - name: Huellas SHA-256
+        run: cd dist && sha256sum CS2Coach.exe cs2coach-linux > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Certificado de origen (attestation)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/CS2Coach.exe
+            dist/cs2coach-linux
+
+      - name: Publicar en GitHub Releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/CS2Coach.exe
+            dist/cs2coach-linux
+            dist/SHA256SUMS.txt
+          generate_release_notes: true

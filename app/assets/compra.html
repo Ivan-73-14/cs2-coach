@@ -1,0 +1,75 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>CS2 Coach · Compra</title>
+<style>
+:root{color-scheme:dark;--c:#3fbf5f}
+*{box-sizing:border-box}
+html{background:#0b111c}body{margin:0;min-height:100vh;font:13px/1.3 Inter,system-ui,sans-serif;background:radial-gradient(120% 60% at 100% 0%,#16233a 0%,#0b111c 60%);color:#e8edf5;user-select:none;overflow-y:auto}
+.w{padding:12px 14px 14px}
+.top{display:flex;justify-content:space-between;align-items:center;color:#8b97a8;font-size:11px;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+.top img{width:16px;height:16px;border-radius:4px;vertical-align:-3px;margin-right:6px}
+.tipo{margin:9px 0 4px;font-size:24px;font-weight:900;font-style:italic;letter-spacing:-.3px;display:inline-block;padding:1px 16px 1px 12px;
+  clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%);color:#0b0f17;background:var(--c);text-shadow:0 1px 0 rgba(255,255,255,.25)}
+.porque{color:#b9c3d1;font-size:12.5px;margin:4px 0 10px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.t{position:relative;border-radius:7px;padding:8px 9px 7px;background:#121a29;border:1px solid #1f2a3d;opacity:.38;min-height:46px}
+.t .n{font-weight:700;font-size:12.5px}.t .p{color:#8b97a8;font-size:11px;margin-top:2px}
+.t.own{opacity:.62}.t.own .p{color:#6fcf8a}
+.t.on{opacity:1;background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02)),#14213a;border-color:var(--c);
+  box-shadow:0 0 0 1px var(--c),0 0 14px -2px var(--c),inset 0 0 12px -6px var(--c);animation:glow 1.6s ease-in-out infinite}
+.t.on .p{color:#e8edf5;font-weight:600}
+.t.wide{grid-column:1/-1}
+.ord{position:absolute;top:6px;right:7px;width:18px;height:18px;border-radius:50%;background:var(--c);color:#0b0f17;font-size:11px;font-weight:900;display:grid;place-items:center}
+@keyframes glow{0%,100%{box-shadow:0 0 0 1px var(--c),0 0 10px -3px var(--c),inset 0 0 10px -7px var(--c)}50%{box-shadow:0 0 0 1px var(--c),0 0 20px 0 var(--c),inset 0 0 16px -6px var(--c)}}
+.def{margin-top:9px;background:rgba(63,191,95,.10);border-left:3px solid #3fbf5f;border-radius:6px;padding:7px 9px;font-size:12px;color:#cfe9d6}
+.def b{color:#fff}
+.din{display:flex;justify-content:space-between;margin-top:10px;font-size:12px;color:#8b97a8}.din b{color:#e8edf5}
+.nada{color:#b9c3d1;font-size:12.5px;padding:2px 0 8px}
+.riv{display:flex;gap:6px;margin:0 0 10px;font-size:11.5px;color:#8b97a8}
+.riv span{flex:1;background:#121a29;border:1px solid #1f2a3d;border-radius:6px;padding:5px 7px}
+.riv b{display:block;color:#e8edf5;font-size:13px}
+</style></head><body><div class="w" id="w"></div>
+<script>
+const $=s=>document.querySelector(s);
+const COL={full:"#3fbf5f",force:"#f0a531",eco:"#e5534b",pistol:"#4ea1ff"};
+const ARMAS=["M4A1-S / M4A4","AK-47","FAMAS","Galil AR","MP9","MAC-10","MAG-7","Sawed-Off","Desert Eagle"];
+let last="";
+function tiles(r){
+  const ct=r.lado==="CT", L=r.llevas||{}, g=L.granadas||[];
+  const rec=new Map(); r.items.forEach((it,i)=>{const k=it.nombre; if(!rec.has(k)) rec.set(k,{n:0,precio:it.precio,ord:i+1}); rec.get(k).n++});
+  const has=(k)=>rec.has(k);
+  const arma=r.items.find(i=>ARMAS.includes(i.nombre));
+  const t=[];
+  // arma
+  t.push({wide:true,n:arma?arma.nombre:(L.rifle?"Ya llevas rifle":L.smg?"Ya llevas subfusil":"Arma"),p:arma?arma.precio+" $":(L.rifle||L.smg?"✓ llevas":"no toca"),on:!!arma,own:!arma&&(L.rifle||L.smg),ord:arma&&rec.get(arma.nombre).ord});
+  // blindaje
+  const cc=has("Chaleco + casco"), ch=has("Chaleco"), ca=has("Casco");
+  t.push({n:"Chaleco",p:cc?"1000 $ con casco":ch?"650 $":L.chaleco>=70?"✓ "+L.chaleco:"650 $",on:cc||ch,own:!(cc||ch)&&L.chaleco>=70,ord:(rec.get("Chaleco + casco")||rec.get("Chaleco")||{}).ord});
+  t.push({n:"Casco",p:cc?"incluido":ca?"350 $":L.casco?"✓ llevas":"350 $",on:cc||ca,own:!(cc||ca)&&L.casco,ord:(rec.get("Chaleco + casco")||rec.get("Casco")||{}).ord});
+  if(ct) t.push({wide:true,n:"Kit de desactivación",p:has("Kit de desactivación")?"400 $":L.kit?"✓ llevas":"400 $",on:has("Kit de desactivación"),own:L.kit,ord:(rec.get("Kit de desactivación")||{}).ord});
+  const nade=(k,label,owned,precio)=>{const x=rec.get(k);t.push({n:label+(x&&x.n>1?" ×"+x.n:""),p:x?x.precio*x.n+" $":owned?"✓ llevas":precio+" $",on:!!x,own:!x&&owned,ord:x&&x.ord})};
+  nade("Humo","Humo",g.some(x=>x.includes("smoke")),300);
+  nade("Flash","Flash",g.some(x=>x.includes("flash")),200);
+  const mol=ct?"Incendiaria":"Molotov";
+  nade(mol,mol,g.some(x=>x.includes("molotov")||x.includes("incgrenade")),ct?500:400);
+  nade("HE","HE",g.some(x=>x.includes("hegrenade")),300);
+  return t.map(x=>`<div class="t ${x.wide?"wide":""} ${x.on?"on":x.own?"own":""}">${x.on&&x.ord?`<div class="ord">${x.ord}</div>`:""}<div class="n">${x.n}</div><div class="p">${x.p}</div></div>`).join("");
+}
+async function tick(){
+  try{
+    const r=await (await fetch("/compra.json",{cache:"no-store"})).json();
+    if(r.cerrar){window.close();return}
+    const k=JSON.stringify(r);
+    if(k!==last){ last=k;
+      document.documentElement.style.setProperty("--c",COL[r.color]||"#4ea1ff");
+      $("#w").innerHTML=`<div class="top"><span><img src="/icon.png">CS2 Coach</span><span>${r.lado} · ronda ${r.ronda} · ${r.marcador.join("–")}</span></div>
+        <div class="tipo">${r.tipo}</div><div class="porque">${r.porque}</div>
+        ${r.rival?`<div class="riv"><span>Rival en eco<b>${r.rival.eco} %</b></span><span>Rival en force<b>${r.rival.force} %</b></span><span>Rival compra<b>${r.rival.full} %</b></span></div>`:""}
+        ${r.items.length?"":(r.plan&&r.plan.length?`<div class="nada">✓ Ya lo tienes todo comprado.</div>`:`<div class="nada">No compres nada: guarda el dinero para la próxima.</div>`)}
+        <div class="grid">${tiles(r)}</div>
+        ${r.defensa?`<div class="def">A tu nivel en este mapa los T plantan <b>A ${r.defensa.a} %</b> · <b>B ${r.defensa.b} %</b>. ${r.defensa.texto}</div>`:""}
+        <div class="din"><span>Tienes <b>${r.dinero} $</b></span><span>Te sobran <b>${r.sobra} $</b></span></div>`;
+    }
+  }catch(e){}
+  setTimeout(tick,300);
+}
+tick();
+</script></body></html>
