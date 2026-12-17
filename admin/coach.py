@@ -21,7 +21,7 @@ METRICS = [
     ("hs_pct", "Headshots", True, "%", 0, "Puntería", ("kills", 4)),
     ("pasos_cerca_por_ronda", "Ruido innecesario", False, "/ronda", 2, "Movimiento", None),
     ("suelo_contacto_pct", "Mirar al suelo", False, "%", 1, "Movimiento", None),
-    ("shift_innecesario_ronda", "Shift sin enemigos cerca", False, " s/ronda", 1, "Movimiento", None),
+    ("shift_innecesario_ronda", "Shift innecesario", False, " s/ronda", 1, "Movimiento", None),
     ("info_ignorada_pct", "Reaccionar a la info", False, "%", 0, "Conciencia", ("info_ocasiones", 3)),
     ("espalda_pct", "Muertes por la espalda", False, "%", 0, "Conciencia", ("deaths", 5)),
     ("utilidad_valor_ronda", "Valor de la utilidad", True, "/ronda", 2, "Utilidad", None),

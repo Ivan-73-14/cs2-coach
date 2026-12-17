@@ -205,9 +205,9 @@ const DESC = {
   recoil_pct: "Impactos a partir de la 4.ª bala de una ráfaga con rifle o subfusil: lo bien que controlas el retroceso.",
   strafe_ok_pct: "Primeros disparos hechos estando parado (por debajo del 34 % de la velocidad máxima del arma).",
   hs_pct: "Kills a la cabeza.",
-  pasos_cerca_por_ronda: "Pasos que te delatan: un enemigo a menos de 1100 u, vas solo, nadie te ha visto, no hay tiros cerca y la bomba no está plantada. Correr para plantar, en grupo o en plena pelea no cuenta.",
+  pasos_cerca_por_ronda: "Pasos que te delatan: un enemigo a menos de 1100 u, vas solo, nadie te ha visto, no hay tiros cerca y la bomba no está plantada. Correr para plantar, en grupo, en plena pelea o para asomar y hacer daño justo después no cuenta.",
   suelo_contacto_pct: "Tiempo que te mueves con la mira más de 12° hacia abajo y un enemigo a menos de 1500 u.",
-  shift_innecesario_ronda: "Segundos por ronda andando con shift sin ningún enemigo a menos de 2500 u: pierdes tiempo sin ganar nada.",
+  shift_innecesario_ronda: "Segundos por ronda andando con shift cuando no hacía falta: todos los rivales vivos estaban localizados por tu equipo y ninguno lo bastante cerca para oírte. Sin información (rivales sin localizar, post-plant, entradas) ir en shift es lo correcto y no cuenta.",
   info_ignorada_pct: "Cuando matan a un compañero a menos de 1600 u de ti y no estás peleando con otro: si 3 s después sigues mirando a otro lado (más de 100° del asesino), no has mirado el minimapa.",
   angulos_pct: "Al avanzar (moviéndote a más de 100 u/s), enemigos que te aparecen a más de 45° de tu mira: esquinas que no habías mirado. Menos es mejor.",
   espalda_pct: "Muertes en las que el asesino estaba a más de 90° de tu mira.",
@@ -230,6 +230,7 @@ const leyenda = ref => `<div class="leyenda"><span><span class="eq up">+</span> 
 const MAPINFO = {
   de_ancient: {x: -2953, y: 2164, s: 5}, de_anubis: {x: -2796, y: 3328, s: 5.22}, de_dust2: {x: -2476, y: 3239, s: 4.4},
   de_inferno: {x: -2087, y: 3870, s: 4.9}, de_mirage: {x: -3230, y: 1713, s: 5}, de_overpass: {x: -4831, y: 1781, s: 5.2},
+  de_cache: {x: -2000, y: 3250, s: 5.5},
   de_nuke: {x: -3453, y: 2887, s: 7, low: -495}, de_train: {x: -2308, y: 2078, s: 4.082077, low: -50}, de_vertigo: {x: -3168, y: 1762, s: 4, low: 11700},
 };
 const RAD = 144; // radio de un humo en unidades del mapa
@@ -329,7 +330,7 @@ function noiseMap(p) {
   const dot = (pt, c, r) => `<circle cx="${(pt[0] - mi.x) / mi.s}" cy="${(mi.y - pt[1]) / mi.s}" r="${r}" fill="${c}" stroke="#0b0f17" stroke-width="3"/>`;
   return `<div class="h2">Mapa del sonido</div><div class="card">
     <div class="leyenda"><span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#e5534b"></i> Ruido innecesario (${d.ruido.length} pasos)</span>
-    <span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#4ea1ff"></i> Shift sin necesidad (lejos de cualquier enemigo)</span></div>
+    <span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#4ea1ff"></i> Shift sin necesidad (todos los rivales localizados y lejos)</span></div>
     <div class="radares">${lvls.map(([suf, f, lab]) => `<div class="radar"><svg viewBox="0 0 1024 1024"><image href="/radar/${p.mapa}${suf}.png" width="1024" height="1024" opacity=".85"/>
       ${d.shift.filter(q => f(q[2])).map(q => dot(q, "#4ea1ff", 9)).join("")}${d.ruido.filter(q => f(q[2])).map(q => dot(q, "#e5534b", 13)).join("")}</svg>${lab ? `<div class="lvl">${lab}</div>` : ""}</div>`).join("")}</div></div>`;
 }
@@ -341,7 +342,7 @@ let view = "general";  // o índice de partida
 function side() {
   const s = $("#side");
   s.innerHTML = `
-    <div class="brand"><img class="logo" src="/icon.png" alt=""><div><b>CS2 Coach</b><small>${esc(V.nombre || "")}</small></div></div>
+    <div class="brand"><img class="logo" src="/icon.png" alt=""><div><b>CS2 Coach <span style="font-size:10.5px;font-weight:600;color:var(--text-muted);margin-left:3px">${esc(V.version || "")}</span></b><small>${esc(V.nombre || "")}</small></div></div>
     <div class="nav"><button data-v="general" class="${view === "general" ? "sel" : ""}">📋 Resumen y progreso</button></div>
     <div class="side-title">Historial · ${P.length} partidas</div>
     <div class="hist">${P.map((p, i) => i).reverse().map(i => { const p = P[i], [c] = res(p), d = p.delta;
@@ -592,10 +593,25 @@ function render() {
   }
   chart();
 }
-if (V.config && !V.config.bienvenida) view = "bienvenida";
+// recordar dónde estaba al recargar (la búsqueda de partidas recarga la página): por demo, no por posición,
+// porque una partida nueva desplaza las demás
+let g = null;
+try {
+  g = JSON.parse(sessionStorage.getItem("cs2c_vista") || "null");
+  if (g) {
+    if (g.demo) { const i = P.findIndex(p => p.demo === g.demo); if (i >= 0) { view = i; mv.r = g.r || 0; } }
+    else if (["general", "ajustes"].includes(g.v)) view = g.v;
+  }
+} catch (e) {}
+addEventListener("beforeunload", () => {
+  try { sessionStorage.setItem("cs2c_vista", JSON.stringify(typeof view === "number" ? {demo: (P[view] || {}).demo, r: mv.r} : {v: view})); } catch (e) {}
+});
+if (V.config && !V.config.bienvenida && !g) view = "bienvenida";
 render();
 addEventListener("resize", chart);
-if (V.estado) setTimeout(() => location.reload(), 5000);
+// mientras busca/analiza, refresca el estado; pero no recarga si estás mirando una partida o los ajustes
+// (se recarga al volver al resumen)
+if (V.estado) setInterval(() => { if (view === "general") location.reload(); }, 5000);
 </script>
 </body>
 </html>

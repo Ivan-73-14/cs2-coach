@@ -8,7 +8,7 @@ const TICKRATE: i32 = 64;
 const STEP: i32 = 4;
 const SPS: usize = (TICKRATE / STEP) as usize; // muestras por segundo
 const HEAR_DIST: f64 = 1100.0;
-const FAR_DIST: f64 = 2500.0;
+const SHIFT_DIST: f64 = 1500.0; // a más distancia, un enemigo localizado no oye tus pasos
 const FLOOR_DEG: f64 = 12.0;
 const NO_GUN: &[&str] = &["knife", "bayonet", "grenade", "flashbang", "smokegrenade", "molotov", "incgrenade", "decoy", "c4", "taser", "healthshot"];
 const AUTO: &[&str] = &["ak47", "m4a1", "m4a1_silencer", "galilar", "famas", "aug", "sg556", "mac10", "mp9", "mp7", "mp5sd", "ump45", "p90", "bizon", "m249", "negev", "cz75a"];
@@ -273,6 +273,29 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
         }
     }
 
+    // información: para cada jugador y momento, ¿hay algún enemigo vivo del que su equipo no sepa dónde está?
+    // (visto por alguien del equipo en los últimos 5 s = localizado). sin_info[k] = hay enemigos sin localizar;
+    // dist_conocida[k] = distancia al enemigo localizado más cercano
+    let mut sin_info = vec![false; sz];
+    let mut visto: Vec<[usize; 2]> = vec![[usize::MAX; 2]; n_n]; // [visto por T, visto por CT] (índice de muestra)
+    for t in 0..t_n {
+        for q in 0..n_n {
+            for v in &s.spotted[t * n_n + q] {
+                if let Some(&vi) = idx.get(v) {
+                    let tm = s.team(t, vi);
+                    if tm == 2.0 { visto[q][0] = t; } else if tm == 3.0 { visto[q][1] = t; }
+                }
+            }
+        }
+        for p in 0..n_n {
+            let k = t * n_n + p;
+            let tm = s.team[k];
+            let lado = if tm == 2.0 { 0 } else if tm == 3.0 { 1 } else { continue };
+            sin_info[k] = (0..n_n).any(|q| q != p && s.alive(t, q) && ne(s.team(t, q), tm)
+                && (visto[q][lado] == usize::MAX || t > visto[q][lado] + 5 * SPS));
+        }
+    }
+
     // detalle solo del jugador objetivo: momentos concretos y puntos para el mapa
     let im = idx.get(&ex.me).copied();
     let mut ejemplos: AHashMap<&'static str, Vec<String>> = AHashMap::default();
@@ -333,6 +356,8 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
     let fs: Vec<(i32, u64)> = e("player_footstep").iter().filter(|r| r.tick >= start_tick).map(|r| (r.tick, r.sid("user_steamid"))).collect();
     let fs_t: Vec<i32> = fs.iter().map(|x| x.0).collect();
     let shots: Vec<(i32, u64)> = e("weapon_fire").iter().map(|r| (r.tick, r.sid("user_steamid"))).collect();
+    let hurts: Vec<(i32, u64)> = e("player_hurt").iter().map(|r| (r.tick, r.sid("attacker_steamid"))).collect();
+    let hurt_t: Vec<i32> = hurts.iter().map(|x| x.0).collect();
     let shot_t: Vec<i32> = shots.iter().map(|x| x.0).collect();
     for i in 0..n_n { set!(i, "pasos_total", 0.0); set!(i, "pasos_cerca_enemigo", 0.0); set!(i, "pasos_malos", 0.0); }
     let mut last_ex = i32::MIN / 2;
@@ -356,6 +381,9 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
         let (lo, hi) = (ss(&shot_t, tick - 3 * TICKRATE), ss(&shot_t, tick));
         let fight = shots[lo..hi].iter().any(|x| idx.get(&x.1).map_or(false, |&xi| s.alive(t, xi) && dist(s.eye(t, i), s.eye(t, xi)) < 1200.0));
         if fight { continue; }
+        // correr uno o dos metros para asomar rápido y matar no es un error: si justo después hace daño, no cuenta
+        let (lo, hi) = (ss(&hurt_t, tick), ss(&hurt_t, tick + 5 * TICKRATE / 2));
+        if hurts[lo..hi].iter().any(|x| x.1 == who) { continue; }
         add!(i, "pasos_malos", 1.0);
         if Some(i) == im {
             { let q = pt(t, i); ruido.push([q[0], q[1], q[2], round_of(tick)]); }
@@ -366,13 +394,15 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
         }
     }
     for i in 0..n_n {
-        let slow = (0..t_n).filter(|&t| { let k = t * n_n + i; live_a[k] && s.walk[k] && s.speed[k] > 40.0 && edist[k] > FAR_DIST }).count() as f64;
+        // shift innecesario = andando sin necesidad: todos los enemigos vivos están localizados y ninguno lo bastante cerca
+        // para oírte. Si alguno no está localizado (no se sabe dónde está), ir en shift es lo correcto aunque esté lejos.
+        let inutil = |t: usize| { let k = t * n_n + i; live_a[k] && s.walk[k] && s.speed[k] > 40.0 && !sin_info[k] && edist[k] > SHIFT_DIST };
+        let slow = (0..t_n).filter(|&t| inutil(t)).count() as f64;
         let sec = slow * STEP as f64 / TICKRATE as f64;
         if Some(i) == im {
             let mut last = usize::MAX;
             for t in 0..t_n {
-                let k = t * n_n + i;
-                if live_a[k] && s.walk[k] && s.speed[k] > 40.0 && edist[k] > FAR_DIST && (last == usize::MAX || t >= last + SPS / 2) && shiftp.len() < 400 {
+                if inutil(t) && (last == usize::MAX || t >= last + SPS / 2) && shiftp.len() < 400 {
                     { let q = pt(t, i); shiftp.push([q[0], q[1], q[2], round_of(s.ticks[t])]); }
                     last = t;
                 }
@@ -770,8 +800,11 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
 
     // ---------- mapa 2D por rondas (recorridos simplificados, muertes, granadas con su efecto) ----------
     let mut rondas = vec![];
+    let fin_oficial: Vec<i32> = { let mut v: Vec<i32> = e("round_officially_ended").iter().map(|x| x.tick).collect(); v.sort(); v };
     for (ri, &f) in freeze.iter().enumerate() {
-        let end = freeze.get(ri + 1).copied().unwrap_or(s.ticks[t_n - 1]);
+        let siguiente = freeze.get(ri + 1).copied().unwrap_or(s.ticks[t_n - 1]);
+        // la ronda acaba al terminar oficialmente (antes del teletransporte al spawn de la siguiente)
+        let end = fin_oficial.iter().copied().find(|&x| x > f && x <= siguiente).unwrap_or(siguiente);
         let (a, b) = (s.ns(f), s.ns(end));
         let mut caminos = vec![];
         for p in 0..n_n {
@@ -782,14 +815,18 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
                 if s.alive(t, p) && !s.x[t * n_n + p].is_nan() {
                     let k = t * n_n + p;
                     // salto imposible (posición vieja antes de reaparecer): se empieza de nuevo
-                    if pts.last().is_some_and(|q| (q[0] - s.x[k]).hypot(q[1] - s.y[k]) > 400.0) { pts.clear(); }
+                    // un salto imposible solo puede ser un teletransporte: se corta ahí sin perder lo anterior
+                    if pts.last().is_some_and(|q| (q[0] - s.x[k]).hypot(q[1] - s.y[k]) > 400.0) {
+                        if pts.len() > 3 { break; }
+                        pts.clear();
+                    }
                     pts.push([s.x[k], s.y[k], s.z[k]]);
                 }
                 else if !pts.is_empty() { break; }
-                t += SPS / 2;
+                t += 1;
             }
             if pts.len() < 2 { continue; }
-            let simp = simplify(&pts, 40.0);
+            let simp = simplify(&pts, 4.0);
             let flat: Vec<i32> = simp.iter().flat_map(|q| [q[0] as i32, q[1] as i32, (q[2] / 10.0) as i32]).collect();
             caminos.push(json!([p, flat]));
         }
@@ -982,7 +1019,7 @@ pub fn trayectorias(s: &S, freeze: &[i32], players: &[u64], t_last: i32) -> Vec<
             let (mut ts, mut ps, mut vs): (Vec<i64>, Vec<[f64; 3]>, Vec<[f64; 3]>) = (vec![], vec![], vec![]);
             let mut emit = |ts: &mut Vec<i64>, ps: &mut Vec<[f64; 3]>, vs: &mut Vec<[f64; 3]>| {
                 if ps.len() >= 2 {
-                    let k = sed_dp(ts, ps, 8.0);
+                    let k = sed_dp(ts, ps, 4.0);
                     vu(&mut o, ri as u64 + 1); vu(&mut o, p as u64); vu(&mut o, k.len() as u64);
                     let (mut pt, mut px, mut py, mut pz) = (0i64, 0i64, 0i64, 0i64);
                     for &i in &k {

@@ -702,12 +702,8 @@ fn save_match(j: &std::path::Path, mut v: Value) {
     }
     if let Some(m) = v.as_object_mut().and_then(|o| o.remove("mapa2d")) {
         let z = miniz_oxide::deflate::compress_to_vec(&serde_json::to_vec(&m).unwrap(), 9);
+        // se guardan todos (antes solo los 10 últimos): tus recorridos no se pierden
         let _ = std::fs::write(j.with_extension("mapa"), z);
-        let mut ms: Vec<_> = std::fs::read_dir(j.parent().unwrap()).map(|rd| rd.flatten()
-            .filter(|e| e.path().extension().is_some_and(|x| x == "mapa"))
-            .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).collect()).unwrap_or_default();
-        ms.sort();
-        while ms.len() > 10 { let _ = std::fs::remove_file(ms.remove(0).1); }
     }
     let _ = std::fs::write(j, serde_json::to_vec(&v).unwrap());
 }
