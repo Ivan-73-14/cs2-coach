@@ -12,12 +12,13 @@ on:
 permissions:
   contents: write
   id-token: write
+  attestations: write
 
 jobs:
   compilar:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Comprobar versión
         if: startsWith(github.ref, 'refs/tags/v')
