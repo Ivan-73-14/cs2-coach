@@ -52,8 +52,9 @@ La calibración ("los de 7500 juegan así") se ajusta con todas las partidas de 
 
 Firma de código gratuita para proyectos de código abierto proporcionada por [SignPath.io](https://about.signpath.io), certificado de [SignPath Foundation](https://signpath.org) *(solicitud en trámite; hasta que se apruebe, el .exe va sin firmar y Windows muestra un aviso)*.
 
-- Autores y revisores: los responsables del repositorio (miembros con permiso de escritura).
-- Aprobación de cada firma: un responsable del repositorio.
+- Autores (committers) y revisores: [@Ivan-73-14](https://github.com/Ivan-73-14)
+- Aprobadores de cada firma: [@Ivan-73-14](https://github.com/Ivan-73-14)
+- Todos los miembros usan verificación en dos pasos en GitHub y en SignPath.
 - Privacidad: el programa envía datos a una base común solo como se explica en [PRIVACIDAD.md](PRIVACIDAD.md) y se puede desactivar en Ajustes.
 
 ## Compilar
