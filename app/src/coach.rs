@@ -177,6 +177,17 @@ fn gmean50(v: &[f64]) -> Option<i64> {
     if v.is_empty() { None } else { Some(r50((v.iter().sum::<f64>() / v.len() as f64).exp())) }
 }
 
+/// Peso de una partida según su antigüedad (en partidas): la mitad cada VIDA_MEDIA partidas.
+/// Así tu nivel sigue tu forma actual: con 20, las últimas ~30 deciden casi todo y las de hace 100 apenas cuentan.
+const VIDA_MEDIA: f64 = 20.0;
+fn peso(k: usize, n: usize) -> f64 { 0.5f64.powf((n.saturating_sub(1 + k)) as f64 / VIDA_MEDIA) }
+/// media ponderada por recencia de pares (índice de partida, valor)
+fn wmean(v: &[(usize, f64)], n: usize) -> Option<f64> {
+    let (sw, sx) = v.iter().fold((0.0, 0.0), |(a, b), &(k, x)| { let w = peso(k, n); (a + w, b + w * x) });
+    if sw > 0.0 { Some(sx / sw) } else { None }
+}
+fn wgmean50(v: &[(usize, f64)], n: usize) -> Option<i64> { wmean(v, n).map(|x| r50(x.exp())) }
+
 /// valora cada métrica de un jugador respecto a su Premier: categorías y lista ordenada (peor primero)
 fn evaluate(mdl: &Model, r: &Value, refp: f64) -> (Vec<Vec<Value>>, Vec<(f64, Value)>) {
     let mut cats: Vec<Vec<Value>> = vec![vec![]; CATS.len()];
@@ -221,8 +232,8 @@ pub fn build(matches: &[Value], me: &str, cal: Option<Value>, cm360: Option<f64>
     let all_rows: Vec<Value> = matches.iter().flat_map(|m| m["players"].as_object().into_iter().flat_map(|o| o.values().map(row))).collect();
     let mdl = Model::new(cal, &all_rows);
     let mut partidas = vec![];
-    let mut my_eq: Vec<Vec<f64>> = vec![vec![]; METRICS.len()];
-    let mut my_z: Vec<Vec<f64>> = vec![vec![]; METRICS.len()];
+    let mut my_eq: Vec<Vec<(usize, f64)>> = vec![vec![]; METRICS.len()];
+    let mut my_z: Vec<Vec<(usize, f64)>> = vec![vec![]; METRICS.len()];
     let mut my_v: Vec<Vec<f64>> = vec![vec![]; METRICS.len()];
     for m in matches {
         let meid = m.get("me").and_then(|x| x.as_str()).unwrap_or(me);
@@ -232,9 +243,9 @@ pub fn build(matches: &[Value], me: &str, cal: Option<Value>, cm360: Option<f64>
         for (mi, mt) in METRICS.iter().enumerate() {
             if !enough(&mine, mt.0) { continue; }
             let it = cats.iter().flatten().find(|x| x["key"] == mt.0).unwrap();
-            if let Some(e) = it["equiv"].as_f64() { my_eq[mi].push(e.ln()); }
+            if let Some(e) = it["equiv"].as_f64() { my_eq[mi].push((partidas.len(), e.ln())); }
             if let Some(x) = it["valor"].as_f64() { my_v[mi].push(x); }
-            if let Some(z) = it["z"].as_f64() { my_z[mi].push(z); }
+            if let Some(z) = it["z"].as_f64() { my_z[mi].push((partidas.len(), z)); }
         }
         let cat_out: Vec<Value> = CATS.iter().zip(&cats).map(|(c, xs)| {
             let zs: Vec<f64> = xs.iter().filter_map(|x| x["z"].as_f64()).collect();
@@ -276,11 +287,12 @@ pub fn build(matches: &[Value], me: &str, cal: Option<Value>, cm360: Option<f64>
     // general
     let last = partidas.last().cloned().unwrap_or(json!({}));
     let cur = num(&last, "premier").unwrap_or(0.0) + num(&last, "delta").unwrap_or(0.0);
-    let avg: Vec<Option<i64>> = my_eq.iter().map(|v| gmean50(v)).collect();
+    let np = partidas.len();
+    let avg: Vec<Option<i64>> = my_eq.iter().map(|v| wgmean50(v, np)).collect();
     let zavg: Vec<Option<f64>> = (0..METRICS.len()).map(|i| {
         if let (Some(e), true) = (avg[i], cur > 0.0) { if my_eq[i].len() >= 2 { return Some(((e as f64) / cur).ln() / 0.25); } }
         let v = &my_z[i];
-        if v.len() >= 2 { Some(v.iter().sum::<f64>() / v.len() as f64) } else { None }
+        if v.len() >= 2 { wmean(v, np) } else { None }
     }).collect();
     let mut weak: Vec<usize> = (0..METRICS.len()).filter(|&i| zavg[i].map_or(false, |z| z < -0.42)).collect();
     weak.sort_by(|a, b| zavg[*a].partial_cmp(&zavg[*b]).unwrap());
@@ -301,12 +313,12 @@ pub fn build(matches: &[Value], me: &str, cal: Option<Value>, cm360: Option<f64>
             base + &format!("Te giras a tiempo: solo el {:.0} % de tus muertes son por no llegar (media {:.0} %). Está bien así, no la cambies.", rate * 100.0, gmed * 100.0)
         }
     });
-    let levels: Vec<f64> = partidas.iter().filter_map(|p| p["nivel"].as_f64()).map(|x| x.ln()).collect();
+    let levels: Vec<(usize, f64)> = partidas.iter().enumerate().filter_map(|(k, p)| p["nivel"].as_f64().map(|x| (k, x.ln()))).collect();
     json!({
         "n_calibracion": mdl.n, "partidas": partidas, "cats": CATS,
         "meta": METRICS.iter().map(|m| json!({"key": m.0, "nombre": m.1, "unidad": m.3, "dec": m.4, "cat": m.5})).collect::<Vec<_>>(),
         "general": {
-            "premier": cur, "nivel": gmean50(&levels), "consejos": gtips,
+            "premier": cur, "nivel": wgmean50(&levels, np), "consejos": gtips,
             "fuertes": strong.iter().take(3).map(|&i| json!({"nombre": METRICS[i].1, "equiv": avg[i]})).collect::<Vec<_>>(),
             "sensibilidad": sens,
             "metricas": METRICS.iter().enumerate().map(|(i, m)| json!({"key": m.0, "nombre": m.1, "categoria": m.5, "equiv": avg[i], "veredicto": verdict(zavg[i]),
