@@ -651,6 +651,8 @@ fn upload_all() {
         let key = m["demo"].as_str().unwrap_or("").replace(".dem", "");
         if key.is_empty() || done.contains(&key) { continue; }
         let Some(mid) = key.split('_').nth(1) else { continue };
+        // demo suelta: el nombre del archivo no identifica la partida (dos personas pueden usar el mismo), se usa su contenido
+        let mid = if key.starts_with("match730_") { mid.to_string() } else { huella(&m) };
         let ps: Vec<&Value> = m["players"].as_object().map(|o| o.values().collect()).unwrap_or_default();
         if ps.len() < 10 { done.push(key); continue; }
         let row = json!({
@@ -711,13 +713,54 @@ fn save_match(j: &std::path::Path, mut v: Value) {
     let _ = std::fs::write(j, serde_json::to_vec(&v).unwrap());
 }
 
+/// identifica una partida por su contenido (mapa, rondas y marcador de los jugadores), venga de donde venga la demo
+fn huella(m: &Value) -> String {
+    let n = |p: &Value, k: &str| p[k].as_f64().unwrap_or(0.0).round() as i64;
+    let mut js: Vec<String> = m["players"].as_object().map(|o| o.values()
+        .map(|p| format!("{}/{}/{}/{}", n(p, "kills"), n(p, "deaths"), n(p, "assists"), n(p, "adr"))).collect()).unwrap_or_default();
+    js.sort();
+    format!("{}:{}:{}", m["map"].as_str().unwrap_or(""), m["rounds"], js.join(","))
+}
+
+/// la misma partida puede estar dos veces (demo suelta y descarga de Valve): se queda la de Valve, que trae la fecha buena
+fn sin_repetidas(ms: Vec<Value>) -> Vec<Value> {
+    let valve = |m: &Value| m["demo"].as_str().is_some_and(|d| d.starts_with("match730_"));
+    let mut vistas: std::collections::HashSet<String> = ms.iter().filter(|m| valve(m)).map(huella).collect();
+    ms.into_iter().filter(|m| valve(m) || vistas.insert(huella(m))).collect()
+}
+
 fn load_matches() -> Vec<Value> {
     let mut ms: Vec<Value> = std::fs::read_dir(data_dir().join("matches")).map(|rd| rd.flatten()
         .filter(|e| e.path().extension().map_or(false, |x| x == "json"))
         .filter_map(|e| serde_json::from_slice(&std::fs::read(e.path()).ok()?).ok()).collect()).unwrap_or_default();
     ms.retain(|m: &Value| m["players"].as_object().and_then(|o| o.values().next()).map_or(false, |p| p.get("utilidad").is_some()));
     ms.sort_by_key(|m| m["fecha"].as_i64().unwrap_or(0));
-    ms
+    sin_repetidas(ms)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn partida(demo: &str, kills: f64) -> Value {
+        json!({"demo": demo, "map": "de_cache", "rounds": 21, "players": {
+            "1": {"kills": kills, "deaths": 16.0, "assists": 2.0, "adr": 48.05}, "2": {"kills": 22.0, "deaths": 13.0, "assists": 4.0, "adr": 122.2}}})
+    }
+    fn demos(ms: Vec<Value>) -> Vec<String> {
+        sin_repetidas(ms).iter().map(|m| m["demo"].as_str().unwrap().to_string()).collect()
+    }
+
+    #[test]
+    fn se_queda_la_de_valve_en_cualquier_orden() {
+        let (v, l) = (partida("match730_1_2_3.dem", 6.0), partida("cache_18dic.dem", 6.0));
+        assert_eq!(demos(vec![v.clone(), l.clone()]), ["match730_1_2_3.dem"]);
+        assert_eq!(demos(vec![l, v]), ["match730_1_2_3.dem"]);
+    }
+
+    #[test]
+    fn dos_sueltas_iguales_cuentan_una_y_las_distintas_se_conservan() {
+        assert_eq!(demos(vec![partida("a_1.dem", 6.0), partida("b_1.dem", 6.0), partida("c_1.dem", 7.0)]), ["a_1.dem", "c_1.dem"]);
+    }
 }
 
 static ULTIMO: Mutex<String> = Mutex::new(String::new());

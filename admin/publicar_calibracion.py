@@ -7,7 +7,7 @@ import json, math, os, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import coach, community as c
 
-com = json.load(open(os.path.join(c.BASE, "comunidad.json")))
+com = c.sin_repetidas(json.load(open(os.path.join(c.BASE, "comunidad.json"))))
 matches = [{"players": {f"c{i}": {k: v for k, v in j.items() if v is not None} for i, j in enumerate(m["jugadores"])}} for m in com]
 M = coach.Model(matches)
 cal = {

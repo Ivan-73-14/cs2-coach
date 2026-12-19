@@ -36,6 +36,17 @@ FIELDS = [
 FIELDS_BY_SCHEMA = {1: FIELDS[:46], 2: FIELDS[:48], 3: FIELDS}
 
 
+def sin_repetidas(partidas):
+    """quita partidas repetidas por contenido (una demo suelta subida antes de que llegara la de Valve)."""
+    vistas, out = set(), []
+    for m in partidas:
+        h = (m["mapa"], m["rondas"], tuple(sorted((j["kills"] or 0, j["deaths"] or 0, j["assists"] or 0, round(j["adr"] or 0)) for j in m["jugadores"])))
+        if h not in vistas:
+            vistas.add(h)
+            out.append(m)
+    return out
+
+
 def pack(players):
     """lista de dicts de jugador -> bytes comprimidos."""
     n = len(players)
