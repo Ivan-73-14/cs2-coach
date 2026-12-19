@@ -7,12 +7,12 @@ Sin SteamID ni nombres: solo métricas + Premier + equipo. ~0,5 KB por partida.
 
 Uso: community.py   (sube en silencio las partidas nuevas; la app NO puede leer la base de datos)
 """
-import base64, glob, hashlib, json, os, struct, sys, urllib.request, zlib
+import glob, hashlib, json, os, struct, urllib.request, zlib
 
 BASE = os.path.expanduser("~/.local/share/cs2-coach")
 CFG = os.path.join(BASE, "secretos", "supabase.json")
 SUBIDAS = os.path.join(BASE, "subidas.json")
-SCHEMA = 2
+SCHEMA = 3
 
 # (campo, escala, desplazamiento) -> se guarda round((v + desplazamiento) * escala) en uint16
 FIELDS = [
@@ -30,8 +30,10 @@ FIELDS = [
     ("flash_enemigos_s", 10, 0), ("flash_equipo_s", 10, 0), ("dmg_he", 1, 0), ("dmg_molotov", 1, 0),
     # esquema 2
     ("angulos_pct", 10, 0), ("angulos_n", 1, 0),
+    # esquema 3: duelos cara a cara
+    ("duelos_n", 1, 0), ("duelos_pct", 10, 0), ("duelos_rival_premier", 1, 0),
 ]
-FIELDS_BY_SCHEMA = {1: FIELDS[:46], 2: FIELDS}
+FIELDS_BY_SCHEMA = {1: FIELDS[:46], 2: FIELDS[:48], 3: FIELDS}
 
 
 def pack(players):

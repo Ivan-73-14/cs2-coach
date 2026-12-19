@@ -173,6 +173,7 @@ svg text { fill: var(--text-muted); font-size: 11px; }
 .empty { text-align: center; padding: 90px 20px; color: var(--text-secondary); }
 @media (max-width: 1000px) { .cats { grid-template-columns: 1fr 1fr; } .teams { grid-template-columns: 1fr; } }
 @media (max-width: 760px) { body { display: block; } aside { width: auto; height: auto; position: static; } main { height: auto; } .cats { grid-template-columns: 1fr; } .hero { grid-template-columns: 1fr; } }
+.modo{font-size:11px;font-weight:600;padding:1px 6px;border-radius:6px;background:var(--grid);color:var(--text-secondary);vertical-align:middle;margin-left:6px}
 </style>
 </head>
 <body>
@@ -184,10 +185,15 @@ const V = /*__DATA__*/{};
 const P = V.partidas || [];
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
-const mapName = m => (m || "?").replace(/^(de|cs|ar)_/, "").replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+const mapName = m => esc((m || "?").replace(/^(de|cs|ar)_/, "").replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase()));
 const fmt = (v, d = 0, u = "") => (v == null || isNaN(v) ? "—" : (+v).toLocaleString("es-ES", {minimumFractionDigits: d, maximumFractionDigits: d}) + u);
 const tier = r => r < 5000 ? "#b1c3d9" : r < 10000 ? "#8cc6ff" : r < 15000 ? "#6a7dff" : r < 20000 ? "#c166ff" : r < 25000 ? "#f03cff" : r < 30000 ? "#eb4b4b" : "#fed700";
+// niveles estimados: la escala llega al mejor profesional (40.000), pero por encima de 35.000 se muestra "35.000+"
+const TOPE = 35000;
+const MODO = {companeros: "Compañeros", competitivo: "Competitivo"};
+const pn = r => r >= TOPE ? "35.000+" : Math.round(r).toLocaleString("es-ES");
 const prem = (r, size = "") => r ? `<span class="prem ${size}" style="background:${tier(r)}">${Math.round(r).toLocaleString("es-ES")}</span>` : `<span class="prem none ${size}">—</span>`;
+const premE = (r, size = "") => r ? `<span class="prem ${size}" style="background:${tier(Math.min(r, TOPE))}">${pn(r)}</span>` : `<span class="prem none ${size}">—</span>`;
 const date = (t, long) => { const d = new Date(t * 1000); return d.toLocaleDateString("es-ES", long ? {weekday: "long", day: "numeric", month: "long"} : {day: "numeric", month: "short"}) + (long ? ", " : " · ") + d.toLocaleTimeString("es-ES", {hour: "2-digit", minute: "2-digit"}); };
 const res = p => !p.score ? ["draw", "—"] : p.score[0] > p.score[1] ? ["win", "Victoria"] : p.score[0] < p.score[1] ? ["loss", "Derrota"] : ["draw", "Empate"];
 const QL = {"muy bien": ["muybien", "▲▲ Muy bien"], "bien": ["bien", "▲ Bien"], "normal": ["normal", "● Normal"], "a mejorar": ["amejorar", "▼ A mejorar"], "muy mal": ["muymal", "▼▼ Muy mal"]};
@@ -195,7 +201,7 @@ const q = v => v ? `<span class="q q-${QL[v][0]}">${QL[v][1]}</span>` : `<span c
 const tt = $("#tt");
 // verde por encima de tu Premier, rojo por debajo, gris dentro de ±10 %
 const lv = (e, ref) => !e ? "none" : !ref ? "mid" : e > ref * 1.1 ? "up" : e < ref * 0.9 ? "down" : "mid";
-const eqb = (e, ref) => `<span class="eq ${lv(e, ref)}">${e ? Math.round(e).toLocaleString("es-ES") : "—"}</span>`;
+const eqb = (e, ref) => `<span class="eq ${lv(e, ref)}">${e ? pn(e) : "—"}</span>`;
 const DESC = {
   cp_mediana: "Cuántos grados tienes que mover la mira cuando aparece un enemigo: la distancia de tu mira a su cabeza en el momento en que se hace visible. Menos es mejor.",
   reaccion_ms: "Tiempo desde que un enemigo aparece en tu pantalla hasta tu primer disparo.",
@@ -213,6 +219,7 @@ const DESC = {
   espalda_pct: "Muertes en las que el asesino estaba a más de 90° de tu mira.",
   utilidad_valor_ronda: "Efecto real de tus granadas por ronda: segundos de ceguera a rivales, kills con tu flash, daño de HE y molotov y humos, menos la ceguera a tus compañeros.",
   trade_pct: "Tus muertes que un compañero vengó en menos de 5 s.",
+  duelos_pct: "Duelos de frente que ganas: los dos os veis, el que muere tenía al rival a menos de 45° de su mira y gana el que mata. No cuentan las muertes por la espalda ni las granadas.",
   adr: "Daño medio por ronda a los rivales.",
   kd: "Kills entre muertes.",
 };
@@ -221,7 +228,7 @@ const metRow = (m, ref, ex) => `<div class="met r" data-k="${m.key}" data-ex="${
 function hoverMets(extra) {
   document.querySelectorAll(".met.r").forEach(r => {
     const ex = JSON.parse(r.dataset.ex || "[]");
-    r.onmousemove = e => tip(e, `<b>${r.dataset.n}</b> · ${r.dataset.v}<br>${esc(DESC[r.dataset.k] || "")}${extra ? `<br><span style="color:var(--text-muted)">${extra}</span>` : ""}
+    r.onmousemove = e => tip(e, `<b>${esc(r.dataset.n)}</b> · ${esc(r.dataset.v)}<br>${esc(DESC[r.dataset.k] || "")}${extra ? `<br><span style="color:var(--text-muted)">${extra}</span>` : ""}
       ${ex.length ? `<ul>${ex.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}`);
     r.onmouseleave = untip;
   });
@@ -348,7 +355,7 @@ function side() {
     <div class="hist">${P.map((p, i) => i).reverse().map(i => { const p = P[i], [c] = res(p), d = p.delta;
       return `<button data-v="${i}" class="${view === i ? "sel" : ""}">
         <div class="mapico">${mapName(p.mapa).slice(0, 3).toUpperCase()}</div>
-        <div><div class="m">${mapName(p.mapa)}</div><div class="d">${date(p.fecha)}</div></div>
+        <div><div class="m">${mapName(p.mapa)}${MODO[p.modo] ? ` <span class="modo">${MODO[p.modo]}</span>` : ""}</div><div class="d">${date(p.fecha)}</div></div>
         <div class="s ${c}">${p.score ? p.score.join("–") : "—"}<small class="${d > 0 ? "win" : d < 0 ? "loss" : "draw"}">${d ? (d > 0 ? "+" : "") + d : ""}</small></div>
       </button>`; }).join("")}</div>
     <div class="side-foot">${V.estado ? `<div class="estado">⏳ ${esc(V.estado)}</div>` : V.ultimo ? `<div class="estado">${esc(V.ultimo)}</div>` : ""}
@@ -360,9 +367,9 @@ function side() {
 
 function coachBox(title, tips, strong, extra = "") {
   return `<div class="coach"><h2>🎯 ${title}</h2>
-    ${tips.length ? tips.map((t, i) => `<div class="tip"><div class="n">${i + 1}</div><div><b>${esc(t.titulo)}${t.equiv ? ` <span style="font-weight:500;color:var(--text-muted);font-size:12.5px">lo juegas como</span> ${prem(t.equiv)}` : ""}</b><p>${esc(t.texto)}</p></div></div>`).join("")
+    ${tips.length ? tips.map((t, i) => `<div class="tip"><div class="n">${i + 1}</div><div><b>${esc(t.titulo)}${t.equiv ? ` <span style="font-weight:500;color:var(--text-muted);font-size:12.5px">lo juegas como</span> ${premE(t.equiv)}` : ""}</b><p>${esc(t.texto)}</p></div></div>`).join("")
       : `<p style="color:var(--text-secondary);margin:0">Nada destaca por debajo de tu nivel. ¡Buen trabajo!</p>`}
-    ${strong && strong.length ? `<div class="chips"><span class="lab">Lo que haces bien:</span>${strong.map(x => `<span class="chip">✓ ${esc(x.nombre)}${x.equiv ? " · " + Math.round(x.equiv).toLocaleString("es-ES") : ""}</span>`).join("")}</div>` : ""}
+    ${strong && strong.length ? `<div class="chips"><span class="lab">Lo que haces bien:</span>${strong.map(x => `<span class="chip">✓ ${esc(x.nombre)}${x.equiv ? " · " + pn(x.equiv) : ""}</span>`).join("")}</div>` : ""}
     ${extra}</div>`;
 }
 
@@ -374,7 +381,7 @@ function general() {
   <div class="hero">
     <div><h1>Resumen</h1><div class="sub">Calibrado con ${V.n_calibracion.toLocaleString("es-ES")} jugadores</div></div>
     <div><div class="k">Premier</div>${prem(g.premier, "big")}</div>
-    <div><div class="k">Juegas como</div>${prem(g.nivel, "big")}</div>
+    <div><div class="k">Juegas como</div>${premE(g.nivel, "big")}</div>
   </div>
   ${coachBox("Tu entrenador: en qué centrarte", g.consejos, g.fuertes, g.sensibilidad ? `<div class="sens"><b>Sensibilidad.</b> ${esc(g.sensibilidad)}</div>` : "")}
   <div class="h2">Evolución</div>
@@ -408,11 +415,13 @@ function match(i) {
     <div class="met"><div class="nm">Haces caso a los calls cercanos</div><div class="v">${p.calls.reaccion_ocasiones ? p.calls.reaccionaste + " de " + p.calls.reaccion_ocasiones : "—"}</div></div></div>` : "";
   return `
   <div class="hero">
-    <div><h1>${mapName(p.mapa)} <span class="result ${c}">${p.score ? p.score.join("–") : ""}</span></h1>
+    <div><h1>${mapName(p.mapa)}${MODO[p.modo] ? ` <span class="modo">${MODO[p.modo]}</span>` : ""} <span class="result ${c}">${p.score ? p.score.join("–") : ""}</span></h1>
       <div class="sub">${date(p.fecha, true)} · ${r} · ${p.k}/${p.d}/${p.a} · ADR ${fmt(p.adr)} · HS ${fmt(p.hs, 0, "%")}</div></div>
     <div><div class="k">Premier ${p.delta ? `<span class="${p.delta > 0 ? "win" : "loss"}">${p.delta > 0 ? "+" : ""}${p.delta}</span>` : ""}</div>${prem((p.premier || 0) + (p.delta || 0), "big")}</div>
-    <div><div class="k">Jugaste como</div>${prem(p.nivel, "big")}</div>
+    <div><div class="k">Jugaste como</div>${premE(p.nivel, "big")}</div>
   </div>
+  ${p.modo === "companeros" ? `<div class="sens"><b>Partida de Compañeros (2v2).</b> La calibración es de Premier 5v5, así que esta partida no cuenta para tu evolución, tus medias ni tu nivel. Las métricas se muestran solo como referencia.</div>` : p.modo === "competitivo" ? `<div class="sens"><b>Partida de Competitivo.</b> Aquí el rango es por mapa, no Premier, así que no sale en la gráfica de Premier. Sí cuenta para tus medias.</div>` : ""}
+  ${p.sin_malla ? `<div class="sens"><b>Mapa sin soporte completo.</b> Aún no tenemos el modelo 3D de ${mapName(p.mapa)}, así que no se puede saber quién veía a quién: preaim, reacción, time to damage y ángulos no se miden en esta partida y no cuentan en tus medias.</div>` : ""}
   ${coachBox("Qué trabajar de esta partida", p.consejos, p.fuertes)}
   <div class="h2">Por apartados: a qué Premier equivale</div>
   ${leyenda(p.premier)}
@@ -454,7 +463,7 @@ function teams(p) {
     const rows = by[t].sort((a, b) => (b.nivel || 0) - (a.nivel || 0));
     return `<div class="card"><div class="team-head"><b>${t == mine ? "Tu equipo" : "Rivales"}</b><span>empezó ${t == 3 ? "CT" : "T"}</span></div>
     <table><tr><th>Jugador</th><th>K</th><th>M</th><th>ADR</th><th>Jugó como</th><th>Premier</th></tr>
-    ${rows.map(j => `<tr class="${j.me ? "me" : j.ficha ? "ver" : ""}" ${j.ficha ? `data-j="${p.jugadores.indexOf(j)}"` : ""}><td>${esc(j.name)}</td><td>${j.k}</td><td>${j.d}</td><td>${fmt(j.adr)}</td><td>${prem(j.nivel)}</td><td>${prem(j.premier)}</td></tr>`).join("")}
+    ${rows.map(j => `<tr class="${j.me ? "me" : j.ficha ? "ver" : ""}" ${j.ficha ? `data-j="${p.jugadores.indexOf(j)}"` : ""}><td>${esc(j.name)}</td><td>${j.k}</td><td>${j.d}</td><td>${fmt(j.adr)}</td><td>${premE(j.nivel)}</td><td>${prem(j.premier)}</td></tr>`).join("")}
     </table></div>`; }).join("");
 }
 
@@ -463,7 +472,7 @@ function fichaTexto(p, j) {
   const f = j.ficha, n = x => x ? Math.round(x).toLocaleString("es-ES") : "—";
   const val = k => { const m = META[k], x = f.m[k]; return x ? `${m.nombre} (${fmt(x[0], m.dec, m.unidad)})` : m.nombre; };
   return [`${j.name}, esta es tu ficha de la partida de ${mapName(p.mapa)} ${p.score ? p.score.join("-") : ""} (${date(p.fecha)}) según CS2 Coach:`,
-    `• Jugaste como ${n(j.nivel)}${j.premier ? ` (tu Premier: ${n(j.premier)})` : ""} · ${j.k}/${j.d}/${j.a} · ADR ${fmt(j.adr)}`,
+    `• Jugaste como ${j.nivel ? pn(j.nivel) : "—"}${j.premier ? ` (tu Premier: ${n(j.premier)})` : ""} · ${j.k}/${j.d}/${j.a} · ADR ${fmt(j.adr)}`,
     `• ${(V.cats || []).map((c, i) => `${c} ${n(f.c[i])}`).join(" · ")}`,
     f.f.length ? `• Lo mejor: ${f.f.map(val).join(", ")}` : "",
     f.d.length ? `• A mejorar: ${f.d.map(val).join(", ")}` : "",
@@ -474,7 +483,7 @@ function ficha(p, j) {
   const f = j.ficha, ref = j.premier;
   const d = document.createElement("div"); d.className = "modal";
   d.innerHTML = `<div><div class="top"><div><h2>${esc(j.name)}</h2><div class="sub">${j.k}/${j.d}/${j.a} · ADR ${fmt(j.adr)} · ${mapName(p.mapa)} ${date(p.fecha)}</div></div>
-    <div style="display:flex;gap:22px;align-items:center"><div><div class="k">Premier</div>${prem(j.premier, "big")}</div><div><div class="k">Jugó como</div>${prem(j.nivel, "big")}</div></div></div>
+    <div style="display:flex;gap:22px;align-items:center"><div><div class="k">Premier</div>${prem(j.premier, "big")}</div><div><div class="k">Jugó como</div>${premE(j.nivel, "big")}</div></div></div>
     ${f.f.length || f.d.length ? `<div class="chips" style="margin-bottom:14px">${f.f.map(k => `<span class="chip">✓ ${esc(META[k].nombre)}</span>`).join("")}${f.d.map(k => `<span class="chip bad">✗ ${esc(META[k].nombre)}</span>`).join("")}</div>` : ""}
     <div class="cats">${(V.cats || []).map((c, i) => `<div class="cat"><div class="cat-h"><b>${c}</b>${eqb(f.c[i], ref)}</div>
       ${(V.meta || []).filter(m => m.cat === c).map(m => metRow({...m, valor: (f.m[m.key] || [])[0], equiv: (f.m[m.key] || [])[1]}, ref)).join("")}</div>`).join("")}</div>
@@ -482,7 +491,7 @@ function ficha(p, j) {
     <div class="top" style="margin:16px 0 0"><div class="sub">¿Se la pasas? Le llega con el enlace para instalar CS2 Coach y ver la suya de cada partida.</div>
       <div class="btns"><button class="pri" id="copiar">📋 Copiar para enviársela</button><button id="cerrar">Cerrar</button></div></div></div>`;
   document.body.appendChild(d);
-  hoverMets("Valor de " + j.name + " en esta partida.");
+  hoverMets("Valor de " + esc(j.name) + " en esta partida.");
   const close = () => { untip(); d.remove(); };
   d.onclick = e => { if (e.target === d) close(); };
   d.querySelector("#cerrar").onclick = close;
@@ -496,8 +505,9 @@ function bindFichas(p) {
 function chart() {
   const el = $("#chart"); if (!el) return;
   const W = el.clientWidth || 900, H = 230, L = 52, R = 18, T = 14, B = 30;
-  const pts = P.map((p, i) => ({i, a: (p.premier || 0) + (p.delta || 0), b: p.nivel, p}));
+  const pts = P.map((p, i) => ({i, a: (p.premier || 0) + (p.delta || 0), b: p.nivel && Math.min(p.nivel, TOPE), p}));
   const all = pts.flatMap(x => [x.a, x.b]).filter(Boolean);
+  if (!all.length) { el.innerHTML = `<div class="note">Aún no hay partidas de Premier para dibujar la evolución.</div>`; return; }
   const lo = Math.floor(Math.min(...all) * 0.85 / 500) * 500, hi = Math.ceil(Math.max(...all) * 1.08 / 500) * 500;
   const x = i => P.length === 1 ? (L + W - R) / 2 : L + i * (W - L - R) / (P.length - 1);
   const y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
@@ -509,14 +519,14 @@ function chart() {
     <path d="${path("b")}" fill="none" stroke="var(--series-2)" stroke-width="2" stroke-dasharray="4 4" opacity=".9"/>
     <path d="${path("a")}" fill="none" stroke="var(--series-1)" stroke-width="2"/>
     ${pts.map(p => `${p.b ? `<circle cx="${x(p.i)}" cy="${y(p.b)}" r="4" fill="var(--series-2)" stroke="var(--surface-1)" stroke-width="2"/>` : ""}
-      <circle cx="${x(p.i)}" cy="${y(p.a)}" r="5" fill="var(--series-1)" stroke="var(--surface-1)" stroke-width="2"/>
+      ${p.a ? `<circle cx="${x(p.i)}" cy="${y(p.a)}" r="5" fill="var(--series-1)" stroke="var(--surface-1)" stroke-width="2"/>` : ""}
       <text x="${x(p.i)}" y="${H - 10}" text-anchor="${p.i === 0 ? "start" : p.i === P.length - 1 ? "end" : "middle"}">${mapName(p.p.mapa).slice(0, 3)}</text>
       <rect x="${x(p.i) - 20}" y="${T}" width="40" height="${H - T - B}" fill="transparent" data-i="${p.i}" style="cursor:pointer"/>`).join("")}
     <line id="xh" y1="${T}" y2="${H - B}" stroke="var(--text-muted)" opacity="0"/>
   </svg>`;
   el.querySelectorAll("rect[data-i]").forEach(r => { const p = pts[+r.dataset.i];
     r.onmousemove = e => { const h = $("#xh"); h.setAttribute("x1", x(p.i)); h.setAttribute("x2", x(p.i)); h.setAttribute("opacity", .5);
-      tip(e, `<b>${mapName(p.p.mapa)} ${p.p.score ? p.p.score.join("–") : ""}</b> · ${date(p.p.fecha)}<br><span style="color:var(--series-1)">●</span> Premier: <b>${fmt(p.a)}</b><br><span style="color:var(--series-2)">●</span> Jugaste como: <b>${fmt(p.b)}</b><br><span style="color:var(--text-muted)">clic para abrir</span>`); };
+      tip(e, `<b>${mapName(p.p.mapa)} ${p.p.score ? p.p.score.join("–") : ""}</b> · ${date(p.p.fecha)}<br><span style="color:var(--series-1)">●</span> ${p.a ? `Premier: <b>${fmt(p.a)}</b>` : `<span style="color:var(--text-muted)">${MODO[p.p.modo] || "Sin Premier"}</span>`}<br><span style="color:var(--series-2)">●</span> Jugaste como: <b>${p.p.nivel ? pn(p.p.nivel) : "—"}</b><br><span style="color:var(--text-muted)">clic para abrir</span>`); };
     r.onmouseleave = () => { untip(); $("#xh").setAttribute("opacity", 0); };
     r.onclick = () => { untip(); view = p.i; render(); };
   });
@@ -565,7 +575,7 @@ function render() {
     app.innerHTML = ajustes();
     $("#dpi").onchange = e => fetch("/config", {method: "POST", body: JSON.stringify({dpi: +e.target.value || null})}).then(() => location.reload());
     $("#me").onchange = e => fetch("/config", {method: "POST", body: JSON.stringify({me: e.target.value.trim()})}).then(() => location.reload());
-    $("#carpeta").onclick = e => { e.preventDefault(); fetch("/carpeta"); };
+    $("#carpeta").onclick = e => { e.preventDefault(); fetch("/carpeta", {method: "POST"}); };
     $("#compra").onchange = e => fetch("/config", {method: "POST", body: JSON.stringify({compra: e.target.checked})}).then(() => location.reload());
     $("#aportar").onchange = e => fetch("/config", {method: "POST", body: JSON.stringify({aportar: e.target.checked})});
     $("#bienv").onclick = e => { e.preventDefault(); view = "bienvenida"; render(); };

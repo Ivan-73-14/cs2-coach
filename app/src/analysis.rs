@@ -439,6 +439,8 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
     let smokes: Vec<(i32, i32, [f64; 3])> = e("smokegrenade_detonate").iter()
         .map(|r| (r.tick, *exp.get(&(r.n("entityid") as i64)).unwrap_or(&(r.tick + 22 * TICKRATE)), [r.n("x"), r.n("y"), r.n("z") + 60.0])).collect();
     let mesh = mesh_for(&map_name);
+    // sin la malla 3D del mapa solo queda el "spotted" del radar, demasiado basto para medir visión
+    let sin_malla = mesh.is_none();
     let mut vis: Vec<Vec<(u8, u8, bool)>> = vec![vec![]; t_n];
     let mut smoke_block = vec![0u32; smokes.len()]; // muestras en las que cada humo cortó una línea de visión entre rivales
     for t in 0..t_n {
@@ -587,6 +589,28 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
         if let Some(t0) = episodes.get(&(ia, iv)).and_then(|st| st.iter().filter(|&&t| t + win >= td && t <= td).last().copied()) {
             if s.yaw_off(t0, ia, iv) > 60.0 { add!(ia, "giro_ok", 1.0); }
         }
+    }
+
+    // ---------- 4b'. Duelos cara a cara ----------
+    // Un duelo es una muerte con arma en la que, en los 3 s anteriores, los dos se vieron y el que muere llegó a tener
+    // al rival a menos de 45° de su mira: se encontraron de frente (no por la espalda ni sin verle). Gana el que mata.
+    let mut duelo_rival: Vec<Vec<(usize, bool)>> = vec![vec![]; n_n];   // (rival, ganado)
+    for r in &deaths {
+        let w = r.s("weapon");
+        if ["hegrenade", "inferno", "molotov", "incgrenade", "world", "planted_c4"].contains(&w.as_str()) { continue; }
+        let (v, a) = (r.sid("user_steamid"), r.sid("attacker_steamid"));
+        let (Some(&iv), Some(&ia)) = (idx.get(&v), idx.get(&a)) else { continue };
+        let td = s.ns(r.tick);
+        if v == a || s.team(td, iv) == s.team(td, ia) { continue; }
+        let t0 = td.saturating_sub(win);
+        if !(t0..=td).any(|u| visible(u, iv, ia) && s.yaw_off(u, iv, ia) < 45.0) { continue; }
+        duelo_rival[ia].push((iv, true));
+        duelo_rival[iv].push((ia, false));
+    }
+    for i in 0..n_n {
+        let (n, g) = (duelo_rival[i].len() as f64, duelo_rival[i].iter().filter(|x| x.1).count() as f64);
+        set!(i, "duelos_n", n);
+        set!(i, "duelos_pct", if n > 0.0 { g / n * 100.0 } else { 0.0 });
     }
 
     // ---------- 4c. Utilidad ----------
@@ -753,6 +777,7 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
         let (Some(&ia), Some(&iv)) = (idx.get(&a), idx.get(&v)) else { continue };
         if a == v { continue; }
         let t = s.ns(r.tick);
+        if !s.alive(t, iv) { continue; }   // los muertos que miran la partida también "se ciegan"
         let k = if s.team(t, ia) == s.team(t, iv) { "flash_equipo_s" } else { "flash_enemigos_s" };
         add!(ia, k, r.n("blind_duration"));
     }
@@ -772,13 +797,24 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
     }
 
     // ---------- 7. Premier, equipos, marcador ----------
+    // rank_type_id: 11 Premier, 12 Competitivo (rango por mapa), 7 Compañeros (Wingman). Solo el de Premier es un "premier".
     let mut rank: AHashMap<u64, i64> = AHashMap::default();
     let mut rchange: AHashMap<u64, f64> = AHashMap::default();
+    let mut tipo_rango: Option<i64> = None;
     for r in e("rank_update") {
+        let tipo = r.n("rank_type_id") as i64;
+        tipo_rango = Some(tipo);
+        if tipo != 11 { continue; }
         let w = r.sid("user_steamid");
         rank.insert(w, r.n("rank_old") as i64);
         rchange.insert(w, r.n("rank_change"));
     }
+    let modo = match tipo_rango {
+        Some(11) => "premier",
+        Some(7) => "companeros",
+        Some(_) => "competitivo",
+        None => if players.iter().filter(|&&p| p != 0).count() <= 4 { "companeros" } else { "premier" },
+    };
     let ts = s.ns(start_tick + 5 * TICKRATE);
     let team_of: Vec<i64> = (0..n_n).map(|p| { let x = s.team(ts, p); if x.is_nan() { 0 } else { x as i64 } }).collect();
     let score = (|| {
@@ -859,7 +895,7 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
         for b in &blinds {
             if b.n("entityid") as i64 != ent || b.n("blind_duration") <= 1.0 || (b.tick - r.tick).abs() > 8 { continue; }
             let Some(&iv) = idx.get(&b.sid("user_steamid")) else { continue };
-            if iv == i { continue; }
+            if iv == i || !s.alive(s.ns(b.tick), iv) { continue; }
             if team_at(b.tick, iv) == team_at(b.tick, i) { te += 1 } else { en += 1 }
         }
         granadas.push(json!([1, round_of(r.tick), i, r.n("x") as i32, r.n("y") as i32, (r.n("z") / 10.0) as i32, en, te]));
@@ -892,7 +928,7 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
         "ttd_ms", "ttd_n", "giro_tarde", "giro_ok", "pasos_malos", "pasos_cerca_enemigo", "shift_innecesario_ronda",
         "utilidad_valor_ronda", "utilidad_tiradas_ronda", "utilidad_perdida_ronda", "kpr", "dpr", "info_ocasiones", "info_ignorada",
         "disparos", "muertes_tradeadas", "trades_hechos", "cp_n", "reaccion_ms", "reaccion_n", "precision_pct", "precision_n",
-        "primer_disparo_pct", "primer_disparo_n", "recoil_pct", "recoil_n", "angulos_pct", "angulos_n"];
+        "primer_disparo_pct", "primer_disparo_n", "recoil_pct", "recoil_n", "angulos_pct", "angulos_n", "duelos_n", "duelos_pct"];
     let r2 = |x: f64| (x * 100.0).round() / 100.0;
     let mut plo = Map::new();
     for (i, sid) in players.iter().enumerate() {
@@ -904,7 +940,14 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
         o.insert("team".into(), json!(team_of[i]));
         o.insert("premier".into(), rank.get(sid).map_or(Value::Null, |x| json!(x)));
         o.insert("premier_delta".into(), rchange.get(sid).map_or(Value::Null, |x| json!(x)));
+        let rp: Vec<f64> = duelo_rival[i].iter().filter_map(|(q, _)| rank.get(&players[*q])).filter(|&&x| x >= 500).map(|&x| (x as f64).ln()).collect();
+        o.insert("duelos_rival_premier".into(), if rp.is_empty() || sin_malla { Value::Null } else { json!((rp.iter().sum::<f64>() / rp.len() as f64).exp().round()) });
         for k in KEEP { o.insert(k.to_string(), json!(r2(get!(i, *k)))); }
+        if sin_malla {
+            // métricas que dependen de saber quién ve a quién: fuera (ni medias ni base común)
+            for k in ["cp_mediana", "cp_buena_pct", "aparece_fuera_pct", "cp_vertical_mediana", "reaccion_ms", "ttd_ms", "angulos_pct", "duelos_pct"] { o.insert(k.into(), Value::Null); }
+            for k in ["cp_n", "reaccion_n", "ttd_n", "angulos_n", "giro_tarde", "giro_ok", "duelos_n"] { o.insert(k.into(), json!(0.0)); }
+        }
         // distancia mediana de tus duelos (kills y muertes) por lado, en unidades: para elegir arma
         for (side, key) in [(2usize, "duelo_t"), (3usize, "duelo_ct")] {
             o.insert(key.into(), duelos[i][side - 2].map_or(Value::Null, |x| json!(x.round())));
@@ -914,7 +957,7 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
     Ok(json!({
         "calls": {}, "score": score, "tips": [], "lobby": {}, "fecha": ex.fecha,
         "demo": ex.demo_name, "map": map_name, "rounds": n_rounds as i64, "me": ex.me.to_string(),
-        "players": plo, "version": env!("CARGO_PKG_VERSION"),
+        "players": plo, "version": env!("CARGO_PKG_VERSION"), "sin_malla": sin_malla, "modo": modo,
         "mapa2d": mapa2d, "tacticas": tacticas, "rc": rc,
         "detalle": if im.is_some() { json!({"ruido": ruido, "shift": shiftp, "ejemplos": ejemplos.into_iter().collect::<std::collections::BTreeMap<_, _>>()}) } else { Value::Null },
     }))

@@ -20,12 +20,13 @@ pub const METRICS: &[(&str, &str, bool, &str, i32, &str, Option<(&str, f64)>)] =
     ("espalda_pct", "Muertes por la espalda", false, "%", 0, "Conciencia", Some(("deaths", 5.0))),
     ("utilidad_valor_ronda", "Valor de la utilidad", true, "/ronda", 2, "Utilidad", None),
     ("trade_pct", "Traded deaths", true, "%", 0, "Equipo", Some(("deaths", 5.0))),
+    ("duelos_pct", "Duelos ganados", true, "%", 0, "Impacto", Some(("duelos_n", 8.0))),
     ("adr", "ADR", true, "", 0, "Impacto", None),
     ("kd", "K/D", true, "", 2, "Impacto", None),
 ];
 const CATS: &[&str] = &["Impacto", "Puntería", "Movimiento", "Conciencia", "Utilidad", "Equipo"];
 const RMIN: f64 = 1000.0;
-const RMAX: f64 = 35000.0;
+const RMAX: f64 = 40000.0;   // el mejor profesional (el panel muestra "35.000+" desde 35.000)
 
 fn advice(k: &str) -> &'static str {
     match k {
@@ -45,6 +46,7 @@ fn advice(k: &str) -> &'static str {
         "espalda_pct" => "Te matan por la espalda o por los lados. Antes de quedarte quieto, limpia los ángulos abiertos y no des la espalda a zonas que nadie de tu equipo vigila.",
         "utilidad_valor_ronda" => "Tu utilidad aporta poco: tiras pocas granadas o no ciegan ni dañan a nadie. Aprende 2-3 flashes y un humo para cada lado del mapa que más juegas y úsalos todas las rondas.",
         "trade_pct" => "Mueres solo y nadie puede devolver la kill. Juega a una distancia desde la que un compañero pueda tradearte si caes.",
+        "duelos_pct" => "Pierdes muchos duelos de frente. Asoma con la mira ya colocada y parado para el primer disparo, no repitas el mismo pico y busca duelos con ventaja: una flash, un compañero que cruce o el rival distraído con otro.",
         "adr" => "Haces poco daño por ronda. Busca duelos en los que tengas ventaja (utilidad, compañero cerca, posición) y no te quedes rondas enteras sin disparar.",
         _ => "Mueres más de lo que matas. Antes de cada pico pregúntate si ganas algo: si no tienes información ni apoyo, espera o recoloca.",
     }
@@ -109,7 +111,15 @@ impl Model {
     pub fn equiv(&self, k: &str, v: Option<f64>) -> Option<i64> {
         let v = v?;
         let arr = |x: &Value| -> Option<Vec<f64>> { x.as_array()?.iter().map(|y| y.as_f64()).collect() };
-        if let (Some(q), Some(qp)) = (self.cal.get("q").and_then(|q| q.get(k)).and_then(arr), self.cal.get("q_premier").and_then(arr)) {
+        // q2/qp2 (con profesionales, de 1 en 1 y con los Premier de las mismas filas); si no, q/q_premier (solo la base común)
+        let tablas = match (self.cal.get("q2").and_then(|q| q.get(k)).and_then(arr), self.cal.get("qp2").and_then(|q| q.get(k)).and_then(arr)) {
+            (Some(q), Some(qp)) if q.len() == qp.len() && q.len() > 1 => Some((q, qp)),
+            _ => match (self.cal.get("q").and_then(|q| q.get(k)).and_then(arr), self.cal.get("q_premier").and_then(arr)) {
+                (Some(q), Some(qp)) => Some((q, qp)),
+                _ => None,
+            },
+        };
+        if let Some((q, qp)) = tablas {
             let n = (q.len() - 1) as f64;
             // posición de v entre los percentiles (con empates: el centro del tramo plano)
             let pos = |v: f64| -> f64 {
@@ -150,7 +160,18 @@ impl Model {
         let zz = (v - med) / sd;
         Some(if up { zz } else { -zz })
     }
-    pub fn level(&self, r: &Value) -> Option<i64> {
+    /// Nivel de una partida: mitad técnica (level) y mitad rendimiento frente a la sala.
+    /// Rendimiento: Premier medio de la sala × e^(γ·I), con I = cuánto mejor que los otros 9 en ADR y K/D (en desviaciones).
+    /// Sin Premier de la sala (Competitivo) o sin datos, solo la técnica.
+    pub fn level_partida(&self, r: &Value, sala: Option<(f64, f64)>) -> Option<i64> {
+        let tec = self.level_ln(r)?;
+        let Some((ln_sala, i)) = sala else { return Some(r50(tec.exp())) };
+        let rd = self.cal.get("rendimiento");
+        let g = rd.and_then(|x| num(x, "gamma")).unwrap_or(0.4);
+        let w = rd.and_then(|x| num(x, "peso_tecnica")).unwrap_or(0.5);
+        Some(r50((w * tec + (1.0 - w) * (ln_sala + g * i)).exp()))
+    }
+    fn level_ln(&self, r: &Value) -> Option<f64> {
         let rd = self.cal.get("ridge")?;
         let feats = rd.get("feats")?.as_array()?;
         let (mu, sd, w) = (rd.get("mu")?.as_array()?, rd.get("sd")?.as_array()?, rd.get("w")?.as_array()?);
@@ -159,7 +180,7 @@ impl Model {
             let x = num(r, f.as_str()?).unwrap_or(0.0);
             y += (x - mu[i].as_f64()?) / sd[i].as_f64()? * w[i].as_f64()?;
         }
-        Some(r50(y.exp()))
+        Some(y)
     }
     fn giro(&self) -> (f64, f64) {
         (num(&self.cal, "giro_med").unwrap_or(0.07), num(&self.cal, "giro_p75").unwrap_or(0.12))
@@ -227,6 +248,45 @@ fn ficha(mdl: &Model, r: &Value) -> Value {
            "d": scored.iter().filter(|x| x.0 < -0.42).take(3).map(|x| x.1["key"].clone()).collect::<Vec<_>>()})
 }
 
+/// Para cada jugador: Premier medio de los OTROS 9 (ln, media geométrica: la dificultad de la partida, sin su propio
+/// elo) y su rendimiento I frente a ellos: media de su ADR y su ln(K/D) tipificados dentro de la partida.
+/// Solo partidas de Premier 5v5 con 5+ Premier conocidos entre los demás.
+fn sala(m: &Value) -> Option<std::collections::HashMap<String, (f64, f64)>> {
+    let o = m["players"].as_object()?;
+    if o.len() < 8 { return None; }
+    let pr: Vec<Option<f64>> = o.values().map(|p| p["premier"].as_f64().filter(|x| *x >= 500.0).map(|x| x.ln())).collect();
+    let adr: Vec<f64> = o.values().map(|p| num(p, "adr").unwrap_or(0.0)).collect();
+    let kd: Vec<f64> = o.values().map(|p| { let (k, d) = (num(p, "kills").unwrap_or(0.0), num(p, "deaths").unwrap_or(0.0).max(1.0)); (k / d).max(0.05).ln() }).collect();
+    let z = |v: &[f64]| -> Vec<f64> {
+        let n = v.len() as f64; let mu = v.iter().sum::<f64>() / n;
+        let sd = (v.iter().map(|x| (x - mu).powi(2)).sum::<f64>() / n).sqrt();
+        v.iter().map(|x| if sd > 0.0 { (x - mu) / sd } else { 0.0 }).collect()
+    };
+    let (za, zk) = (z(&adr), z(&kd));
+    Some(o.keys().enumerate().filter_map(|(i, k)| {
+        let otros: Vec<f64> = pr.iter().enumerate().filter(|(j, _)| *j != i).filter_map(|(_, x)| *x).collect();
+        if otros.len() < 5 { return None; }
+        Some((k.clone(), (otros.iter().sum::<f64>() / otros.len() as f64, (za[i] + zk[i]) / 2.0)))
+    }).collect())
+}
+
+/// modo de juego de una partida: "premier", "competitivo" o "companeros" (Wingman, 2v2).
+/// Las analizadas desde la 1.3.3 lo traen; en las anteriores se deduce: 4 jugadores = Compañeros, y un "Premier"
+/// por debajo de 100 era en realidad el rango de Competitivo o de Compañeros (del 1 al 18).
+pub fn modo(m: &Value, me: &str) -> &'static str {
+    match m.get("modo").and_then(|x| x.as_str()) {
+        Some("premier") => return "premier",
+        Some("competitivo") => return "competitivo",
+        Some("companeros") => return "companeros",
+        _ => {}
+    }
+    if m["players"].as_object().map_or(false, |o| o.len() <= 4) { return "companeros"; }
+    match m["players"].get(me).and_then(|p| p["premier"].as_f64()) {
+        Some(x) if x > 0.0 && x < 100.0 => "competitivo",
+        _ => "premier",
+    }
+}
+
 /// modelo de vista del panel (mismo formato que coach.build)
 pub fn build(matches: &[Value], me: &str, cal: Option<Value>, cm360: Option<f64>) -> Value {
     let all_rows: Vec<Value> = matches.iter().flat_map(|m| m["players"].as_object().into_iter().flat_map(|o| o.values().map(row))).collect();
@@ -234,17 +294,25 @@ pub fn build(matches: &[Value], me: &str, cal: Option<Value>, cm360: Option<f64>
     let mut partidas = vec![];
     let mut my_eq: Vec<Vec<(usize, f64)>> = vec![vec![]; METRICS.len()];
     let mut my_z: Vec<Vec<(usize, f64)>> = vec![vec![]; METRICS.len()];
-    let mut my_v: Vec<Vec<f64>> = vec![vec![]; METRICS.len()];
+    let mut my_v: Vec<Vec<(usize, f64)>> = vec![vec![]; METRICS.len()];
     for m in matches {
         let meid = m.get("me").and_then(|x| x.as_str()).unwrap_or(me);
-        let Some(mine) = m["players"].get(meid).map(row) else { continue };
+        let Some(mut mine) = m["players"].get(meid).map(row) else { continue };
+        let md = modo(m, meid);
+        let es_premier = md == "premier";
+        // fuera de Premier el "premier" de la demo es el rango del modo (1-18): no es comparable
+        if !es_premier { mine["premier"] = Value::Null; mine["premier_delta"] = Value::Null; }
+        // Compañeros (2v2) no cuenta para tus medias ni tu nivel: la calibración es de 5v5
+        let cuenta = md != "companeros";
+        let sl = if es_premier { sala(m) } else { None };
+        let sala_de = |sid: &str| sl.as_ref().and_then(|x| x.get(sid).copied());
         let refp = num(&mine, "premier").unwrap_or(0.0);
         let (cats, scored) = evaluate(&mdl, &mine, refp);
         for (mi, mt) in METRICS.iter().enumerate() {
-            if !enough(&mine, mt.0) { continue; }
+            if !cuenta || !enough(&mine, mt.0) { continue; }
             let it = cats.iter().flatten().find(|x| x["key"] == mt.0).unwrap();
             if let Some(e) = it["equiv"].as_f64() { my_eq[mi].push((partidas.len(), e.ln())); }
-            if let Some(x) = it["valor"].as_f64() { my_v[mi].push(x); }
+            if let Some(x) = it["valor"].as_f64() { my_v[mi].push((partidas.len(), x)); }
             if let Some(z) = it["z"].as_f64() { my_z[mi].push((partidas.len(), z)); }
         }
         let cat_out: Vec<Value> = CATS.iter().zip(&cats).map(|(c, xs)| {
@@ -267,25 +335,30 @@ pub fn build(matches: &[Value], me: &str, cal: Option<Value>, cm360: Option<f64>
                 "texto": format!("{} veces te mató alguien que apareció lejos de tu mira y no llegaste a girarte. Si se repite, sube la sensibilidad un 10-15 %.", gt as i64)}));
         }
         let players: Vec<Value> = m["players"].as_object().map(|o| o.iter().map(|(sid, p)| {
-            let r = row(p);
+            let mut r = row(p);
+            // fuera de Premier su "premier" es el rango del modo (1-18): su ficha se compara con lo típico, no con eso
+            if !es_premier { r["premier"] = Value::Null; }
             json!({"name": p["name"], "team": p["team"], "me": sid == meid, "k": p["kills"], "d": p["deaths"], "a": p.get("assists").cloned().unwrap_or(json!(0)),
-                   "adr": p["adr"], "premier": p.get("premier").cloned().unwrap_or(Value::Null), "nivel": mdl.level(&r),
+                   "adr": p["adr"], "premier": if es_premier { p.get("premier").cloned().unwrap_or(Value::Null) } else { Value::Null },
+                   "nivel": if cuenta { json!(mdl.level_partida(&r, sala_de(sid))) } else { Value::Null },
                    "ficha": if sid == meid { Value::Null } else { ficha(&mdl, &r) }})
         }).collect()).unwrap_or_default();
         partidas.push(json!({
             "demo": m["demo"], "mapa": m["map"], "fecha": m.get("fecha").cloned().unwrap_or(json!(0)), "score": m.get("score").cloned().unwrap_or(Value::Null),
             "premier": mine.get("premier").cloned().unwrap_or(Value::Null), "delta": mine.get("premier_delta").cloned().unwrap_or(Value::Null),
-            "nivel": mdl.level(&mine), "k": mine["kills"], "d": mine["deaths"], "a": mine.get("assists").cloned().unwrap_or(json!(0)),
+            "modo": md, "nivel": if cuenta { json!(mdl.level_partida(&mine, sala_de(meid))) } else { Value::Null }, "k": mine["kills"], "d": mine["deaths"], "a": mine.get("assists").cloned().unwrap_or(json!(0)),
             "adr": mine["adr"], "hs": mine.get("hs_pct").cloned().unwrap_or(Value::Null),
             "categorias": cat_out, "consejos": tips, "fuertes": strong, "utilidad": u,
             "calls": m.get("calls").cloned().unwrap_or(json!({})), "jugadores": players,
-            "giro_tarde": gt, "giro_ok": num(&mine, "giro_ok").unwrap_or(0.0),
+            "giro_tarde": if cuenta { gt } else { 0.0 }, "giro_ok": num(&mine, "giro_ok").unwrap_or(0.0),
             "detalle": m.get("detalle").cloned().unwrap_or(Value::Null),
             "tacticas": m.get("tacticas").cloned().unwrap_or(Value::Null),
+            "sin_malla": m.get("sin_malla").cloned().unwrap_or(json!(false)),
         }));
     }
     // general
-    let last = partidas.last().cloned().unwrap_or(json!({}));
+    // tu Premier actual: la última partida de Premier
+    let last = partidas.iter().rev().find(|p| p["premier"].as_f64().is_some()).cloned().unwrap_or(json!({}));
     let cur = num(&last, "premier").unwrap_or(0.0) + num(&last, "delta").unwrap_or(0.0);
     let np = partidas.len();
     let avg: Vec<Option<i64>> = my_eq.iter().map(|v| wgmean50(v, np)).collect();
@@ -300,7 +373,7 @@ pub fn build(matches: &[Value], me: &str, cal: Option<Value>, cm360: Option<f64>
     strong.sort_by(|a, b| zavg[*b].partial_cmp(&zavg[*a]).unwrap());
     let gtips: Vec<Value> = weak.iter().take(2).map(|&i| json!({"titulo": METRICS[i].1, "texto": advice(METRICS[i].0), "equiv": avg[i]})).collect();
     let gt: f64 = partidas.iter().map(|p| num(p, "giro_tarde").unwrap_or(0.0)).sum();
-    let gd: f64 = partidas.iter().map(|p| num(p, "d").unwrap_or(0.0)).sum::<f64>().max(1.0);
+    let gd: f64 = partidas.iter().filter(|p| p["modo"] != "companeros").map(|p| num(p, "d").unwrap_or(0.0)).sum::<f64>().max(1.0);
     let rate = gt / gd;
     let (gmed, gp75) = mdl.giro();
     let sens = cm360.map(|cm| {
@@ -322,7 +395,7 @@ pub fn build(matches: &[Value], me: &str, cal: Option<Value>, cm360: Option<f64>
             "fuertes": strong.iter().take(3).map(|&i| json!({"nombre": METRICS[i].1, "equiv": avg[i]})).collect::<Vec<_>>(),
             "sensibilidad": sens,
             "metricas": METRICS.iter().enumerate().map(|(i, m)| json!({"key": m.0, "nombre": m.1, "categoria": m.5, "equiv": avg[i], "veredicto": verdict(zavg[i]),
-                "valor": if my_v[i].is_empty() { Value::Null } else { json!(my_v[i].iter().sum::<f64>() / my_v[i].len() as f64) }, "unidad": m.3, "dec": m.4, "n": my_v[i].len()})).collect::<Vec<_>>(),
+                "valor": json!(wmean(&my_v[i], np)), "unidad": m.3, "dec": m.4, "n": my_v[i].len()})).collect::<Vec<_>>(),
         }
     })
 }

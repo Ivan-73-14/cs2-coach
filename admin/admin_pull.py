@@ -24,7 +24,7 @@ import zlib
 nuevas = 0
 for line in r.stdout.splitlines():
     partida, por, mapa, fecha, rondas, version, hx, rc_hx, creado = line.split("\t")
-    if version not in ("s1", "s2"):
+    if version not in ("s1", "s2", "s3"):
         continue
     rc = json.loads(zlib.decompress(bytes.fromhex(rc_hx))) if rc_hx else None
     out.append({"partida": partida, "subido_por": por, "mapa": mapa, "fecha": fecha, "rondas": int(rondas), "creado": creado,

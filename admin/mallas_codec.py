@@ -1,4 +1,4 @@
-import bz2,lzma,zlib,struct,numpy as np
+import struct, numpy as np
 MAGIC=b"AWMQ"
 def zz(a): a=np.asarray(a,np.int64); return ((a<<1)^(a>>63)).astype(np.uint64)
 def unzz(u): u=np.asarray(u,np.uint64).astype(np.int64); return (u>>1)^-(u&1)

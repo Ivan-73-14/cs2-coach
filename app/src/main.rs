@@ -18,7 +18,7 @@ use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const PORT: u16 = 47613;
 const SUPA: &str = "https://akbiyzfywnhzpsbsyqpd.supabase.co";
@@ -56,6 +56,7 @@ fn buy_rec(g: &Value) -> Option<Value> {
         let ms = load_matches();
         let pr = ms.iter().rev().find_map(|m| {
             let me = m["me"].as_str()?;
+            if coach::modo(m, me) != "premier" { return None; }
             let p = &m["players"][me];
             Some(p["premier"].as_f64()? + p.get("premier_delta").and_then(|x| x.as_f64()).unwrap_or(0.0))
         }).unwrap_or(0.0);
@@ -583,6 +584,8 @@ const FIELDS: &[(&str, f64, f64)] = &[
     ("flash_enemigos_s", 10.0, 0.0), ("flash_equipo_s", 10.0, 0.0), ("dmg_he", 1.0, 0.0), ("dmg_molotov", 1.0, 0.0),
     // esquema 2
     ("angulos_pct", 10.0, 0.0), ("angulos_n", 1.0, 0.0),
+    // esquema 3: duelos cara a cara
+    ("duelos_n", 1.0, 0.0), ("duelos_pct", 10.0, 0.0), ("duelos_rival_premier", 1.0, 0.0),
 ];
 
 /// hábitos de ataque de cada equipo: [premier medio, rondas de T, plantas A, plantas B]
@@ -604,7 +607,7 @@ fn habitos(m: &Value) -> Vec<(u16, u8, u8, u8)> {
 
 fn pack(players: &[&Value], hab: &[(u16, u8, u8, u8)]) -> Vec<u8> {
     let n = players.len();
-    let mut raw = vec![2u8, n as u8];
+    let mut raw = vec![3u8, n as u8];
     for (f, sc, off) in FIELDS {
         for p in players {
             let v = p.get(*f).and_then(|x| x.as_f64());
@@ -655,7 +658,7 @@ fn upload_all() {
             "subido_por": sha(&format!("cs2coach-usuario:{}", m["me"].as_str().unwrap_or(""))),
             "mapa": m["map"].as_str().unwrap_or("").chars().take(40).collect::<String>(),
             "fecha": iso(m["fecha"].as_i64().unwrap_or(0)),
-            "rondas": m["rounds"], "version": "s2",
+            "rondas": m["rounds"], "version": "s3",
             "datos": format!("\\x{}", pack(&ps, &habitos(&m)).iter().map(|b| format!("{b:02x}")).collect::<String>()),
         });
         let mut row = row;
@@ -870,10 +873,7 @@ fn handle(mut s: TcpStream, state: Arc<Mutex<String>>) {
     let origen_ok = req.lines().find(|l| l.to_lowercase().starts_with("origin:"))
         .map_or(true, |l| l[7..].trim() == format!("http://127.0.0.1:{PORT}"));
     let host_ok = host_ok && (!first.starts_with("POST ") || origen_ok);
-    let (code, ctype, body): (&str, &str, Vec<u8>) = if first.starts_with("GET /abrir ") {
-        open_url(&format!("http://127.0.0.1:{PORT}/"));
-        ("200 OK", "text/plain", b"ok".to_vec())
-    } else if !host_ok {
+    let (code, ctype, body): (&str, &str, Vec<u8>) = if !host_ok {
         ("403 Forbidden", "text/plain", vec![])
     } else if first.starts_with("GET / ") {
         let st = state.lock().unwrap().clone();
@@ -922,7 +922,11 @@ fn handle(mut s: TcpStream, state: Arc<Mutex<String>>) {
             *ULTIMO.lock().unwrap() = String::new();
             ("200 OK", "text/plain", b"ok".to_vec())
         }
-    } else if first.starts_with("GET /carpeta ") {
+    } else if first.starts_with("GET /abrir ") {
+        // lo manda una segunda copia del programa al abrirlo: abrir el panel
+        open_url(&format!("http://127.0.0.1:{PORT}/"));
+        ("200 OK", "text/plain", b"ok".to_vec())
+    } else if first.starts_with("POST /carpeta ") {
         let d = data_dir().join("demos");
         let _ = std::fs::create_dir_all(&d);
         #[cfg(windows)] { let _ = cmd("explorer").arg(&d).spawn(); }
@@ -1041,6 +1045,13 @@ fn main() {
         eprintln!("{:?}", r.map(|(m, p)| (m, p.len())));
         return;
     }
+    // modo prueba: cs2coach --vista (el modelo del panel en JSON, con tus partidas y la calibración local)
+    if args.get(1).map(|s| s.as_str()) == Some("--vista") {
+        let me = cfg()["me"].as_str().unwrap_or("").to_string();
+        let v = coach::build(&load_matches(), &me, calibracion(false), None);
+        println!("{}", serde_json::to_string(&v).unwrap());
+        return;
+    }
     // modo prueba: cs2coach --analizar DEMO.dem
     if args.get(1).map(|s| s.as_str()) == Some("--analizar") {
         let bytes = std::fs::read(&args[2]).expect("no se puede leer la demo");
@@ -1069,7 +1080,7 @@ fn main() {
         Err(_) => {
             if !servicio {
                 if let Ok(mut s) = TcpStream::connect(("127.0.0.1", PORT)) {
-                    let _ = write!(s, "GET /abrir HTTP/1.1\r\nHost: x\r\n\r\n");
+                    let _ = write!(s, "GET /abrir HTTP/1.1\r\nHost: 127.0.0.1:{PORT}\r\n\r\n");
                 }
             }
             return;
@@ -1086,12 +1097,16 @@ fn main() {
         open_url(&format!("http://127.0.0.1:{PORT}/"));
     }
     // vigilante: al cerrar CS2 (y al arrancar) busca partidas nuevas
+    // y cada 6 h aunque no abras CS2: las demos de Valve caducan en unas semanas y así también llegan las actualizaciones
+    const CADA: Duration = Duration::from_secs(6 * 3600);
     let mut was = true;
+    let mut ultimo = Instant::now();
     loop {
         let run = cs2_running();
         let pedido = BUSCAR.swap(false, std::sync::atomic::Ordering::SeqCst);
-        if (was && !run) || (pedido && !run) {
-            if !pedido { std::thread::sleep(Duration::from_secs(15)); }
+        if (was && !run) || (pedido && !run) || (!run && ultimo.elapsed() >= CADA) {
+            if !pedido && was { std::thread::sleep(Duration::from_secs(15)); }
+            ultimo = Instant::now();
             cycle(&state);
         } else if pedido {
             *ULTIMO.lock().unwrap() = "Cierra CS2 para buscar partidas: Valve no deja consultarlas con el juego abierto.".into();

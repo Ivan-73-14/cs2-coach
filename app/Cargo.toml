@@ -1,6 +1,6 @@
 [package]
 name = "cs2coach"
-version = "1.3.2"
+version = "1.3.3"
 edition = "2024"
 description = "CS2 Coach — entrenador local de Counter-Strike 2"
 

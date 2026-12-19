@@ -5,7 +5,7 @@ Método: setup estándar de 5 CT por mapa; destino = punto alcanzable más cént
 spawns y destinos ordenados de izquierda a derecha y emparejados en orden (regla de spawns; comprobada con Dust2).
 Salida: spawns_ct.json  {mapa: {"radar": [pos_x, pos_y, escala], "roles": [[nombre, destino x, destino y]×5],
         "spawns": [[x, y, nº de rol] de izquierda a derecha], "verificado": false}}  (se corrige a mano desde CS2 Coach Admin)"""
-import itertools, json, sys, collections, warnings
+import json, sys, warnings
 warnings.filterwarnings("ignore")
 from awpy import NavMesh
 from awpy.callouts import Callouts

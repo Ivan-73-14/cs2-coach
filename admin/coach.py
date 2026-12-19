@@ -26,6 +26,7 @@ METRICS = [
     ("espalda_pct", "Muertes por la espalda", False, "%", 0, "Conciencia", ("deaths", 5)),
     ("utilidad_valor_ronda", "Valor de la utilidad", True, "/ronda", 2, "Utilidad", None),
     ("trade_pct", "Muertes tradeadas", True, "%", 0, "Equipo", ("deaths", 5)),
+    ("duelos_pct", "Duelos ganados", True, "%", 0, "Impacto", ("duelos_n", 8)),
     ("adr", "Daño por ronda", True, "", 0, "Impacto", None),
     ("kd", "K/D", True, "", 2, "Impacto", None),
 ]
@@ -33,7 +34,7 @@ MET = {m[0]: m for m in METRICS}
 CATS = ["Impacto", "Puntería", "Movimiento", "Conciencia", "Utilidad", "Equipo"]
 LEVEL_FEATURES = ["adr", "kd", "cp_mediana", "ttd_ms", "reaccion_ms", "precision_pct", "recoil_pct", "strafe_ok_pct", "hs_pct", "trade_pct",
                   "utilidad_valor_ronda", "suelo_contacto_pct", "info_ignorada_pct", "pasos_cerca_por_ronda"]
-RMIN, RMAX = 1000, 35000
+RMIN, RMAX = 1000, 40000   # el mejor profesional (el panel muestra "35.000+" desde 35.000)
 
 ADVICE = {
     "cp_mediana": "Cuando aparece un enemigo tu mira está lejos de su cabeza. Antes de asomar a cada esquina, deja la mira pegada al borde y a la altura de la cabeza: así solo tendrás que hacer un ajuste pequeño.",
@@ -51,6 +52,7 @@ ADVICE = {
     "espalda_pct": "Te matan por la espalda o por los lados. Antes de quedarte quieto, limpia los ángulos abiertos y no des la espalda a zonas que nadie de tu equipo vigila.",
     "utilidad_valor_ronda": "Tu utilidad aporta poco: tiras pocas granadas o no ciegan ni dañan a nadie. Aprende 2-3 flashes y un humo para cada lado del mapa que más juegas y úsalos todas las rondas.",
     "trade_pct": "Mueres solo y nadie puede devolver la kill. Juega a una distancia desde la que un compañero pueda tradearte si caes.",
+    "duelos_pct": "Pierdes muchos duelos de frente. Asoma con la mira ya colocada y parado para el primer disparo, no repitas el mismo pico y busca duelos con ventaja: una flash, un compañero que cruce o el rival distraído con otro.",
     "adr": "Haces poco daño por ronda. Busca duelos en los que tengas ventaja (utilidad, compañero cerca, posición) y no te quedes rondas enteras sin disparar.",
     "kd": "Mueres más de lo que matas. Antes de cada pico pregúntate si ganas algo: si no tienes información ni apoyo, espera o recoloca.",
 }
