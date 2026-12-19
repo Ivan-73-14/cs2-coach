@@ -181,7 +181,8 @@ def desde_opencs2(hilos):
 # Métricas que NO se pueden comparar entre una partida de pros y una de Premier:
 #  - de suma cero o relativas al rival: un pro hace el ADR/K-D medio porque juega contra pros
 #  - artefactos de las demos de torneo (GOTV): ruido y shift salen a 0 en todos
-NO_COMPARABLES = {"adr", "kd", "duelos_pct", "trade_pct", "espalda_pct", "info_ignorada_pct", "utilidad_valor_ronda",
+#  - precisión: depende del arma (AWP) y queda justo en el margen; una sola partida la metía o la sacaba
+NO_COMPARABLES = {"precision_pct", "adr", "kd", "duelos_pct", "trade_pct", "espalda_pct", "info_ignorada_pct", "utilidad_valor_ronda",
                   "pasos_cerca_por_ronda", "shift_innecesario_ronda"}
 PCT_TOP = 90             # los pros deben ser mejores que lo típico del percentil 90 de Premier de la base común
 # dependen del rol: entran en la calibración pero no en el orden entre pros (un AWPer tiene menos HS % sin ser peor)
