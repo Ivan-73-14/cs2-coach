@@ -11,7 +11,7 @@ Antes de enviarla:
 
 **Repository URL:** https://github.com/Ivan-73-14/cs2-coach
 
-**Homepage / download page:** https://github.com/Ivan-73-14/cs2-coach/releases
+**Homepage / download page:** https://ivan-73-14.github.io/cs2-coach/
 
 **License:** MIT (OSI approved)
 
@@ -24,7 +24,7 @@ CS2 Coach is a free, open-source coaching tool for Counter-Strike 2 players. Aft
 
 **Third-party components:** only open-source crates (Cargo.lock) and MIT-licensed code (LaihoE/demoparser, parts of pnxenopoulos/awpy). The executable contains no proprietary components. The helper akiver/boiler-writter (MIT) and Valve's redistributable steam_api library are NOT bundled: the app downloads them at runtime from boiler-writter's official GitHub release and verifies a pinned SHA-256 before use.
 
-**Privacy:** documented in PRIVACIDAD.md (Spanish). The app can send pseudonymous match statistics (no names, no SteamIDs) to a community database used to calibrate skill levels; it can be disabled in the settings.
+**Privacy:** documented in PRIVACIDAD.md (Spanish). The app can send pseudonymous match statistics (no names, no SteamIDs) to a community database used to calibrate skill levels; the user is asked on first run before anything is sent, and it can be changed in the settings.
 
 **Code signing policy:** in README.md, section "Política de firma de código" (team roles, approvers, MFA, attribution text).
 

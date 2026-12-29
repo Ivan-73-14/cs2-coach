@@ -8,7 +8,7 @@ CS2 Coach funciona en tu PC: la aplicación, como programa; la versión web, den
 - El resumen de cada partida (unos KB) y el mapa 2D de las últimas 10 partidas, para tu historial.
 - Tus ajustes (DPI, sensibilidad, SteamID si lo pones a mano).
 
-**En la versión web**, la demo que eliges se lee y analiza en tu navegador: no se sube a ningún sitio. Los resúmenes se guardan solo en ese navegador y se borran desde Ajustes → Borrar mis partidas. **La web pregunta antes de enviar nada a la base común**, una sola vez: si dices que no, no se envía ningún dato de tus partidas; si dices que sí, se envía lo de la tabla de abajo de todas las partidas que tengas en ese navegador y de las que analices después. No hay cuentas, cookies de seguimiento ni analítica. La página está alojada en GitHub Pages y la base en Supabase; como cualquier servidor, reciben tu dirección IP al conectarte.
+**En la versión web**, la demo que eliges se lee y analiza en tu navegador: no se sube a ningún sitio. Los resúmenes se guardan solo en ese navegador y se borran desde Ajustes → Borrar mis partidas. **La aplicación (desde la 1.4.1) y la web preguntan antes de enviar nada a la base común**, una sola vez: si dices que no, no se envía ningún dato de tus partidas; si dices que sí, se envía lo de la tabla de abajo de todas las partidas que ya tengas analizadas y de las que analices después. No hay cuentas, cookies de seguimiento ni analítica. La página está alojada en GitHub Pages y la base en Supabase; como cualquier servidor, reciben tu dirección IP al conectarte.
 
 ## Lo que se envía a la base común (se puede desactivar)
 

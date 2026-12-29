@@ -181,6 +181,11 @@ svg text { fill: var(--text-muted); font-size: 11px; }
 .empty { text-align: center; padding: 90px 20px; color: var(--text-secondary); }
 @media (max-width: 1000px) { .cats { grid-template-columns: 1fr 1fr; } .teams { grid-template-columns: 1fr; } }
 @media (max-width: 760px) { body { display: block; } aside { width: auto; height: auto; position: static; } main { height: auto; } .cats { grid-template-columns: 1fr; } .hero { grid-template-columns: 1fr; } }
+.dos { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 18px 0; } .dos ul { margin: 6px 0 0; padding-left: 20px; }
+.resp { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 22px; }
+.resp button { background: var(--surface-2); border: 2px solid var(--accent); color: var(--text-primary); border-radius: 11px; padding: 15px; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; } .resp button:hover { background: var(--accent); color: #fff; }
+@media (max-width: 560px) { .dos, .resp { grid-template-columns: 1fr; } }
+.comparte { background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; padding: 24px; color: var(--text-secondary); } .comparte h2 { font-size: 25px; line-height: 1.2; margin: 0 0 10px; color: var(--text-primary); } .comparte p { margin: 0; }
 .modo{font-size:11px;font-weight:600;padding:1px 6px;border-radius:6px;background:var(--grid);color:var(--text-secondary);vertical-align:middle;margin-left:6px}
 </style>
 </head>
@@ -506,7 +511,7 @@ function fichaTexto(p, j) {
     f.f.length ? `• Lo mejor: ${f.f.map(val).join(", ")}` : "",
     f.d.length ? `• A mejorar: ${f.d.map(val).join(", ")}` : "",
     `(cada número es el Premier de la gente que juega así)`,
-    V.descarga ? `\nSi quieres tu ficha de todas tus partidas con consejos, es gratis y sin instalar nada: ${V.descarga}` : ""].filter(Boolean).join("\n");
+    V.descarga ? `\nSi quieres tu ficha de todas tus partidas con consejos, es gratis y va solo: ${V.descarga}` : ""].filter(Boolean).join("\n");
 }
 function ficha(p, j) {
   const f = j.ficha, ref = j.premier;
@@ -517,7 +522,7 @@ function ficha(p, j) {
     <div class="cats">${(V.cats || []).map((c, i) => `<div class="cat"><div class="cat-h"><b>${c}</b>${eqb(f.c[i], ref)}</div>
       ${(V.meta || []).filter(m => m.cat === c).map(m => metRow({...m, valor: (f.m[m.key] || [])[0], equiv: (f.m[m.key] || [])[1]}, ref)).join("")}</div>`).join("")}</div>
     <div class="note" style="margin-top:10px">Los colores comparan con su propio Premier. Las métricas con pocos datos en la partida salen como —.</div>
-    <div class="top" style="margin:16px 0 0"><div class="sub">¿Se la pasas? Le llega con el enlace a la web de CS2 Coach, para ver la suya de cada partida sin instalar nada.</div>
+    <div class="top" style="margin:16px 0 0"><div class="sub">¿Se la pasas? Le llega con el enlace a CS2 Coach, para tener la suya de cada partida.</div>
       <div class="btns"><button class="pri" id="copiar">📋 Copiar para enviársela</button><button id="cerrar">Cerrar</button></div></div></div>`;
   document.body.appendChild(d);
   hoverMets("Valor de " + esc(j.name) + " en esta partida.");
@@ -592,9 +597,13 @@ function bienvenida() {
     ${paso(3, "Mira tu ficha", "Ábrelo desde el menú Inicio («CS2 Coach»). Verás a qué nivel de Premier juegas cada cosa, qué mejorar y tu evolución.")}
     <div class="h2" style="margin-top:22px">Opciones (se pueden cambiar cuando quieras en Ajustes)</div>
     ${op("bv-compra", c.compra, "Recomendación de compra durante la partida", "Al abrir el menú de compra te dice eco, force o compra completa y qué comprar. Usa la vía oficial de Valve (Game State Integration): no toca el juego ni da VAC." + (c.windows ? " Juega en «Ventana a pantalla completa» y reinicia CS2 una vez." : " Reinicia CS2 una vez."))}
-    ${op("bv-aportar", c.aportar !== false, "Aportar a la base común", "Datos de cada partida sin nombres ni SteamID (métricas, compras y recorridos) para que los niveles y consejos sean cada vez mejores. Nunca la demo, voz, chat ni nada de tu PC.")}
     <div class="sub" style="margin:14px 0 18px">¿Es seguro? El código es abierto y cada versión la compila GitHub desde ese código. No lee la memoria del juego ni se inyecta en él: analiza las demos que Valve guarda de cada partida. Se desinstala desde Ajustes.</div>
-    <button id="empezar" style="background:var(--accent);border:0;color:#fff;border-radius:10px;padding:11px 22px;cursor:pointer;font:inherit;font-weight:700;font-size:15px">Entendido, empezar</button></div>`;
+    <div class="comparte"><h2>¿Quieres compartir los datos de tus partidas?</h2>
+      <p>CS2 Coach es gratis y sabe a qué nivel juega cada uno gracias a las partidas que aporta la gente. Hasta que respondas no se envía nada, y si dices que no, funciona igual.</p>
+      <div class="dos"><div><b>Se envía</b><ul><li>Estadísticas de los 10 jugadores y su Premier</li><li>Compras y resultado de cada ronda</li><li>Recorridos por el mapa</li><li>Un código por jugador que no dice quién es</li></ul></div>
+      <div><b>No se envía</b><ul><li>Nombres ni SteamID</li><li>La demo, el chat ni la voz</li><li>Nada más de tu PC</li></ul></div></div>
+      <div class="resp"><button data-ap="1">Sí, compartir y empezar</button><button data-ap="0">No compartir y empezar</button></div>
+      <p style="margin:12px 0 0;font-size:13px">Se puede cambiar en Ajustes. <a href="https://github.com/Ivan-73-14/cs2-coach/blob/main/PRIVACIDAD.md" target="_blank" style="color:var(--accent)">Qué se envía exactamente</a></p></div></div>`;
 }
 
 function render() {
@@ -615,9 +624,9 @@ function render() {
   }
   if (view === "bienvenida") {
     app.innerHTML = bienvenida();
-    $("#empezar").onclick = () => fetch("/config", {method: "POST", body: JSON.stringify({bienvenida: true})}).then(() => { view = "general"; V.config.bienvenida = true; render(); });
+    document.querySelectorAll("[data-ap]").forEach(b => b.onclick = () => { const aportar = b.dataset.ap === "1";
+      fetch("/config", {method: "POST", body: JSON.stringify({bienvenida: true, aportar})}).then(() => { V.config.bienvenida = true; V.config.aportar = aportar; view = "general"; render(); }); });
     $("#bv-compra").onchange = e => fetch("/config", {method: "POST", body: JSON.stringify({compra: e.target.checked})});
-    $("#bv-aportar").onchange = e => fetch("/config", {method: "POST", body: JSON.stringify({aportar: e.target.checked})});
     return;
   }
   if (!P.length) { app.innerHTML = `<div class="empty"><h2>Aún no hay partidas analizadas</h2><p>Juega una partida de Premier, competitivo o compañeros. Cuando cierres CS2, el programa la descarga y la analiza solo.</p>

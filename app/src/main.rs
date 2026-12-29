@@ -573,10 +573,16 @@ fn boiler() -> Option<(u64, Vec<Partida>)> {
 }
 
 // ---------------- base común ----------------
+/// evita dos envíos a la vez (la búsqueda y la respuesta de la bienvenida)
+static ENVIO: Mutex<()> = Mutex::new(());
+
 fn upload_all() {
+    let _uno = ENVIO.lock().unwrap_or_else(|e| e.into_inner());
     // el jugador puede apagar el envío en Ajustes («Aportar a la base común»)
     if !cfg()["aportar"].as_bool().unwrap_or(true) { return; }
     let sp = data_dir().join("subidas.json");
+    // instalación nueva: no se envía nada hasta que responda en la bienvenida (quien ya aportaba sigue igual)
+    if cfg()["aportar"].is_null() && cfg()["bienvenida"].as_bool() != Some(true) && !sp.exists() { return; }
     let mut done: Vec<String> = std::fs::read(&sp).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     for m in load_matches() {
         let key = m["demo"].as_str().unwrap_or("").replace(".dem", "");
@@ -864,6 +870,8 @@ fn handle(mut s: TcpStream, state: Arc<Mutex<String>>) {
             }
             save_cfg(&c);
             if let Some(on) = v.get("compra").and_then(|x| x.as_bool()) { gsi_install(on); }
+            // al aceptar se envían las partidas ya analizadas, sin esperar a la siguiente búsqueda
+            if v["aportar"] == json!(true) { std::thread::spawn(upload_all); }
         }
         ("200 OK", "text/plain", b"ok".to_vec())
     } else {

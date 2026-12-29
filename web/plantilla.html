@@ -82,7 +82,7 @@ footer{padding:30px 0 50px;color:var(--mute);font-size:14px}
 <header>
   <div class="wrap">
     <nav><img src="data:image/png;base64,__ICON__" alt=""><b>CS2 Coach</b>
-      <div class="links"><a href="https://ivan-73-14.github.io/cs2-coach/">Usarlo sin instalar</a><a href="#instalar">Instalar</a><a href="#que-mide">Qué mide</a><a href="#preguntas">Preguntas</a></div></nav>
+      <div class="links"><a href="https://ivan-73-14.github.io/cs2-coach/probar/?ejemplo">Ver un ejemplo</a><a href="#instalar">Instalar</a><a href="#que-mide">Qué mide</a><a href="#confianza">¿Es de fiar?</a><a href="#preguntas">Preguntas</a></div></nav>
     <div class="hero">
       <div>
         <h1>Tu entrenador de CS2, gratis y en tu PC</h1>
@@ -91,7 +91,7 @@ footer{padding:30px 0 50px;color:var(--mute);font-size:14px}
           <a class="btn main" href="__URL__/CS2Coach.exe">Descargar para Windows</a>
           <a class="btn alt" href="__URL__/cs2coach-linux">Linux</a>
         </div>
-        <div class="small">Versión __VER__ · 7 MB · se actualiza sola<br>¿Prefieres no instalar nada? <a href="https://ivan-73-14.github.io/cs2-coach/" style="color:#7fb0ff">Analiza una partida en el navegador</a></div>
+        <div class="small">Versión __VER__ · 7 MB · se actualiza sola<br>Antes de instalar nada, <a href="https://ivan-73-14.github.io/cs2-coach/probar/?ejemplo" style="color:#7fb0ff">mira una partida de ejemplo</a></div>
       </div>
       <div class="shot" aria-label="Ejemplo de ficha de un jugador">
         <div class="top">
@@ -105,7 +105,7 @@ footer{padding:30px 0 50px;color:var(--mute);font-size:14px}
   </div>
 </header>
 
-<section id="que-mide">
+<section class="band" id="que-mide">
   <div class="wrap">
     <h2>Qué te dice después de cada partida</h2>
     <div class="feat">
@@ -115,6 +115,20 @@ footer{padding:30px 0 50px;color:var(--mute);font-size:14px}
       <div><h3>Lectura táctica</h3><p>Por qué perdisteis las rondas (trades que no llegaron, asomar de uno en uno a la AWP, post-plants…), las tendencias del rival y un mapa 2D para ver cada ronda.</p></div>
       <div><h3>Recomendación de compra</h3><p>Opcional: al abrir el menú de compra (B) se iluminan las casillas recomendadas según tu dinero, la ronda y el lado: eco, force o compra completa.</p></div>
       <div><h3>Tu progreso</h3><p>Historial de partidas con tu Premier y el nivel al que jugaste cada una. Ocupa poquísimo: solo guarda un resumen de unos KB por partida.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="confianza">
+  <div class="wrap">
+    <h2>¿Por qué fiarte?</h2>
+    <div class="feat">
+      <div><h3>Pruébalo antes de instalarlo</h3><p><a href="https://ivan-73-14.github.io/cs2-coach/probar/?ejemplo">Mira una partida de ejemplo</a> en el navegador. Y si tienes una demo descargada, <a href="https://ivan-73-14.github.io/cs2-coach/probar/">ábrela ahí mismo</a>: es el mismo análisis y no sale de tu PC.</p></div>
+      <div><h3>Todo el código está a la vista</h3><p>Está en <a href="__REPO__">GitHub</a>. El programa lo compila GitHub a partir de ese código, no nosotros, y publica la <a href="__REPO__/releases/latest">huella de cada versión</a> y su <a href="__REPO__/attestations">certificado de origen</a>.</p></div>
+      <div><h3>No toca el juego</h3><p>No lee la memoria de CS2 ni se inyecta en él. Trabaja con las demos que Valve guarda de tus partidas, cuando ya has cerrado el juego.</p></div>
+      <div><h3>No te pide nada</h3><p>Ni contraseña, ni cuenta, ni permisos de administrador. Usa el Steam que ya tienes abierto para saber cuáles son tus últimas partidas.</p></div>
+      <div><h3>Qué cambia en tu PC</h3><p>Se copia en <code>%LOCALAPPDATA%\CS2Coach</code>, añade un acceso al menú Inicio y arranca con Windows. Se quita todo desde Ajustes → Desinstalar.</p></div>
+      <div><h3>Tú decides si compartes datos</h3><p>Te lo pregunta la primera vez y hasta entonces no envía nada. Nunca envía nombres ni SteamID. <a href="__REPO__/blob/main/PRIVACIDAD.md">Lista completa de lo que envía</a>.</p></div>
     </div>
   </div>
 </section>

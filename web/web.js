@@ -175,7 +175,7 @@ async function ajustes(app) {
     <label><div>Jugador<small>De quién son las partidas que ves.</small></div><select id="perfil">${Object.entries(perfiles).map(([id, p]) => `<option value="${esc(id)}" ${id === conf.me ? "selected" : ""}>${esc(p.nombre || id)} (${p.n})</option>`).join("")}</select></label>
     <label><div>Añadir otro jugador<small>La próxima partida te volverá a preguntar quién eres.</small></div><button id="otro">Añadir</button></label>
     <label><div>Aportar a la base común<small>Datos de cada partida sin nombres ni SteamID, para calibrar los niveles. Encendido se envían todas las que tengas aquí; apagado no se envía nada y todo sigue funcionando. <a href="${REPO}/blob/main/PRIVACIDAD.md" target="_blank" rel="noopener">Qué se envía exactamente</a></small></div><input type="checkbox" data-aportar ${conf.aportar === true ? "checked" : ""}></label>
-    <label><div>Que las partidas lleguen solas<small>La aplicación para Windows y Linux es opcional: las descarga al cerrar CS2 y añade la recomendación de compra.</small></div><a href="app/">Ver la aplicación</a></label>
+    <label><div>Que las partidas lleguen solas<small>La aplicación para Windows y Linux es opcional: las descarga al cerrar CS2 y añade la recomendación de compra.</small></div><a href="../">Ver la aplicación</a></label>
     <label><div>Borrar mis partidas<small>Están guardadas solo en este navegador. No se pueden recuperar.</small></div><button id="borra" class="mal">Borrar todo</button></label></div>`;
   engancha(app);
   $("#perfil").onchange = e => { guarda({me: e.target.value}); location.reload(); };
@@ -211,7 +211,7 @@ for (const i of ["#archivo", "#carpeta"]) $(i).onchange = async e => { await ana
   const m = motor();
   const v = await m("panel", {partidas: ps, me, cal: await calibracion()});
   m.fin();
-  window.DATOS = Object.assign(v, {version: "web", descarga: location.origin + location.pathname, config: {bienvenida: true},
+  window.DATOS = Object.assign(v, {version: "web", descarga: new URL("..", location.href).href.split("?")[0], config: {bienvenida: true},
     ultimo: EJEMPLO ? "Estás viendo un ejemplo con nombres inventados. Añade una partida tuya para ver la tuya." : ""});
   if (EJEMPLO) sessionStorage.setItem("cs2c_vista", JSON.stringify({demo: ej.datos.demo}));
   document.body.classList.add("panel");

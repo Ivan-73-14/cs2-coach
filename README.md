@@ -2,12 +2,12 @@
 
 Entrenador personal de Counter-Strike 2 que corre **en tu PC**. Cuando cierras CS2 descarga tus partidas, las analiza en segundos y te dice qué mejorar, comparándote con jugadores reales de tu nivel.
 
-**Pruébalo sin instalar nada: <https://ivan-73-14.github.io/cs2-coach/>**. Abres una demo y se analiza en tu navegador, sin subirla. La aplicación es opcional: hace lo mismo, pero sola después de cada partida.
+**Página y descarga: <https://ivan-73-14.github.io/cs2-coach/>**. Antes de instalar nada puedes ver [una partida de ejemplo](https://ivan-73-14.github.io/cs2-coach/probar/?ejemplo) o [abrir una demo tuya en el navegador](https://ivan-73-14.github.io/cs2-coach/probar/), que no se sube a ningún sitio.
 
 - **Sin hacer nada:** ni descargar demos, ni pegar códigos, ni crear cuentas. Se instala solo y arranca con el sistema.
 - **Ligero:** un único ejecutable de 6,6 MB (Windows). En segundo plano ocupa unos 12 MB de RAM y no hace nada mientras juegas.
 - **Rápido:** una demo de 250 MB se analiza en unos 3 segundos.
-- **Privado y transparente:** las demos se borran después del análisis. A la base común solo va información de la partida **sin nombres ni SteamID** (ver [PRIVACIDAD.md](PRIVACIDAD.md)), y se puede desactivar en Ajustes.
+- **Privado y transparente:** las demos se borran después del análisis. A la base común solo va información de la partida **sin nombres ni SteamID** (ver [PRIVACIDAD.md](PRIVACIDAD.md)), y la aplicación te pregunta antes de enviar nada.
 - **Código abierto y verificable:** las versiones las compila GitHub a partir de este código (ver *Descargas y firma*).
 
 ## Qué mide
