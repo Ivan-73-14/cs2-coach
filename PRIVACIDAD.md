@@ -8,7 +8,7 @@ CS2 Coach funciona en tu PC: la aplicación, como programa; la versión web, den
 - El resumen de cada partida (unos KB) y el mapa 2D de las últimas 10 partidas, para tu historial.
 - Tus ajustes (DPI, sensibilidad, SteamID si lo pones a mano).
 
-**En la versión web**, la demo que eliges se lee y analiza en tu navegador: no se sube a ningún sitio. Los resúmenes se guardan solo en ese navegador y se borran desde Ajustes → Borrar mis partidas. No hay cuentas, cookies de seguimiento ni analítica. La página está alojada en GitHub Pages y la base en Supabase; como cualquier servidor, reciben tu dirección IP al conectarte.
+**En la versión web**, la demo que eliges se lee y analiza en tu navegador: no se sube a ningún sitio. Los resúmenes se guardan solo en ese navegador y se borran desde Ajustes → Borrar mis partidas. **La web pregunta antes de enviar nada a la base común**, una sola vez: si dices que no, no se envía ningún dato de tus partidas; si dices que sí, se envía lo de la tabla de abajo de todas las partidas que tengas en ese navegador y de las que analices después. No hay cuentas, cookies de seguimiento ni analítica. La página está alojada en GitHub Pages y la base en Supabase; como cualquier servidor, reciben tu dirección IP al conectarte.
 
 ## Lo que se envía a la base común (se puede desactivar)
 
@@ -33,7 +33,7 @@ Lo que la app descarga: la calibración común (unos KB), las mallas y radares d
 
 ## Cómo desactivarlo
 
-En la aplicación y en la web, Ajustes → **Aportar a la base común** (en la web también está junto al botón de elegir la demo; apagado: no se envía nada; tus fichas siguen funcionando con la calibración común).
+En la aplicación y en la web, Ajustes → **Aportar a la base común** (apagado: no se envía nada; tus fichas siguen funcionando con la calibración común).
 
 ## Desinstalar
 

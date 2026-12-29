@@ -28,12 +28,45 @@ function motor(avance) {
 
 // ---------- base común (anónima) ----------
 const api = (ruta, cuerpo, tipo = "application/json") => fetch(SUPA + ruta, {method: "POST", body: cuerpo, headers: {apikey: KEY, "Content-Type": tipo, Prefer: "return=minimal", ...(ruta.startsWith("/storage") ? {Authorization: "Bearer " + KEY} : {})}});
-async function aporta(m, reg, recorridos) {
-  if (conf.aportar === false || Object.keys(reg.datos.players).length < 10) return;
-  const f = await m("fila", reg.datos);
-  const r = await api("/rest/v1/partidas", JSON.stringify(f));
-  if (r.status === 409) await api("/rest/v1/aportes", JSON.stringify({partida: f.partida, subido_por: f.subido_por}));
-  if (r.status === 201 && recorridos.length) await api(`/storage/v1/object/trayectorias/${f.partida}.tray`, recorridos, "application/octet-stream");
+// Solo si ha dicho que sí. Manda todas las partidas guardadas que falten: las de antes de aceptar y las que fallaron sin conexión.
+let enviando = null;
+const aporta = () => enviando = enviando || envia().catch(e => console.warn("se reintentará:", e.message)).finally(() => enviando = null);
+async function envia() {
+  if (conf.aportar !== true) return;
+  const faltan = (await pide(tabla("partidas").getAll())).filter(r => !r.subida);
+  if (!faltan.length) return;
+  const m = motor();
+  try {
+    for (const reg of faltan) {
+      if (conf.aportar !== true) return;
+      if (Object.keys(reg.datos.players).length >= 10) {
+        const f = await m("fila", reg.datos);
+        const r = await api("/rest/v1/partidas", JSON.stringify(f));
+        if (r.status !== 201 && r.status !== 409) throw Error("la base respondió " + r.status);
+        if (r.status === 409) await api("/rest/v1/aportes", JSON.stringify({partida: f.partida, subido_por: f.subido_por}));
+        if (reg.recorridos && reg.recorridos.length) {
+          const t = await api(`/storage/v1/object/trayectorias/${f.partida}.tray`, reg.recorridos, "application/octet-stream");
+          if (![200, 400, 409].includes(t.status)) throw Error("el almacén respondió " + t.status);   // 400/409: ya estaba
+        }
+      }
+      delete reg.recorridos;
+      reg.subida = true;
+      await pide(tabla("partidas", "readwrite").put(reg));
+    }
+  } finally { m.fin(); }
+}
+/// pregunta una sola vez; se responda lo que se responda, solo se cambia desde Ajustes
+function pregunta() {
+  return new Promise(ok => {
+    const c = capa(`<h2>¿Quieres compartir los datos de tus partidas?</h2>
+      <p>CS2 Coach es gratis y sabe a qué nivel juega cada uno gracias a las partidas que aporta la gente. Cuantas más haya, mejores serán los niveles y los consejos.</p>
+      <div class="dos"><div><b>Se envía</b><ul><li>Estadísticas de los 10 jugadores y su Premier</li><li>Compras y resultado de cada ronda</li><li>Recorridos por el mapa</li><li>Un código por jugador que no dice quién es</li></ul></div>
+      <div><b>No se envía</b><ul><li>Nombres ni SteamID</li><li>El archivo de la demo</li><li>Chat ni voz</li><li>Nada más de tu PC</li></ul></div></div>
+      <p>Si aceptas, se comparten todas las partidas que analices aquí. Si no, la web funciona igual. Puedes cambiarlo en Ajustes. <a href="${REPO}/blob/main/PRIVACIDAD.md" target="_blank" rel="noopener">Más detalles</a></p>
+      <div class="resp"><button data-r="1">Sí, compartir</button><button data-r="0">No, gracias</button></div>`);
+    c.firstChild.classList.add("grande");
+    c.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { guarda({aportar: b.dataset.r === "1"}); cierra(); aporta(); ok(); });
+  });
 }
 async function calibracion() {
   let c = null;
@@ -67,9 +100,18 @@ function quien(d) {
 }
 
 let ocupado = false;
+const nombre = f => f.name.replace(/\.dem(\.bz2)?$/i, "").replace(/[^\w-]/g, "") || "demo";
 async function analiza(archivos) {
-  const demos = [...archivos].filter(f => /\.dem(\.bz2)?$/i.test(f.name));
   if (ocupado) return;
+  if (conf.aportar === undefined) { archivos = [...archivos]; await pregunta(); }
+  let demos = [...archivos].filter(f => /\.dem(\.bz2)?$/i.test(f.name));
+  // una carpeta entera: solo las que falten, de la más nueva a la más vieja
+  if (demos.length > 1) {
+    const ya = new Set((await pide(tabla("partidas").getAllKeys())));
+    const nuevas = demos.filter(f => !ya.has(conf.me + "/" + nombre(f) + ".dem")).sort((a, b) => b.lastModified - a.lastModified);
+    if (!nuevas.length) { capa(`<h2>Ya las tienes todas</h2><p>Las ${demos.length} demos ya están analizadas.</p><button class="pri" id="vale">Entendido</button>`).querySelector("#vale").onclick = cierra; return; }
+    demos = nuevas;
+  }
   if (!demos.length) { capa(`<h2>Eso no es una demo</h2><p>Hace falta un archivo <b>.dem</b> o <b>.dem.bz2</b> de CS2.</p><button class="pri" id="vale">Entendido</button>`).querySelector("#vale").onclick = cierra; return; }
   ocupado = true;
   const fallos = [];
@@ -80,9 +122,8 @@ async function analiza(archivos) {
     const m = motor(v => v < 1 && estado("Leyendo la partida…", v));
     try {
       estado("Leyendo la partida…", 0);
-      const demo = f.name.replace(/\.dem(\.bz2)?$/i, "").replace(/[^\w-]/g, "") || "demo";
       await m("abrir", {archivo: f});
-      const op = {fecha: Math.floor(f.lastModified / 1000), me: conf.me || "", demo: demo + ".dem"};
+      const op = {fecha: Math.floor(f.lastModified / 1000), me: conf.me || "", demo: nombre(f) + ".dem"};
       estado("Analizando a los 10 jugadores…");
       let d = await m("analizar", op);
       if (!d.players[op.me]) {
@@ -94,15 +135,15 @@ async function analiza(archivos) {
       const recorridos = deHex((d.rc && d.rc.tr) || "");
       if (d.rc) delete d.rc.tr;
       const mapa = d.mapa2d; delete d.mapa2d;
-      const reg = {id: op.me + "/" + d.demo, me: op.me, datos: d};
+      const reg = {id: op.me + "/" + d.demo, me: op.me, datos: d, recorridos};
       const t = bd.transaction(["partidas", "mapas"], "readwrite");
       t.objectStore("partidas").put(reg); t.objectStore("mapas").put(mapa, reg.id);
       await new Promise((ok, no) => { t.oncomplete = ok; t.onerror = t.onabort = () => no(Error("el navegador no deja guardar la partida (¿sin espacio o en modo privado?)")); });
       ultima = d.demo;
-      await aporta(m, reg, recorridos).catch(() => {});
     } catch (e) { fallos.push(`${f.name}: ${e.message}`); }
     m.fin();
   }
+  if (conf.aportar === true && ultima) { capa(`<h2>Guardando…</h2><progress></progress>`); await aporta(); }
   ocupado = false;
   const sigue = () => { if (!ultima) return cierra(); sessionStorage.setItem("cs2c_vista", JSON.stringify(demos.length === 1 ? {demo: ultima} : {v: "general"})); window.saltar = true; location.href = location.pathname; };
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -111,14 +152,14 @@ async function analiza(archivos) {
 }
 
 const RUTA = "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Counter-Strike Global Offensive\\game\\csgo\\replays";
-const zona = () => `<div class="zona"><b>Arrastra aquí tu demo</b><span>.dem o .dem.bz2, una o varias</span><button class="pri" data-elegir>Elegir archivo</button></div>
-  <label class="aporta"><input type="checkbox" data-aportar ${conf.aportar !== false ? "checked" : ""}><span>Aportar los datos de la partida a la base común, <b>sin nombres ni SteamID</b>. Sirven para calibrar los niveles. <a href="${REPO}/blob/main/PRIVACIDAD.md" target="_blank" rel="noopener">Qué se envía</a></span></label>`;
+const zona = () => `<div class="zona"><b>Arrastra aquí tu demo</b><span>.dem o .dem.bz2, una o varias</span><div class="botones"><button class="pri" data-elegir>Elegir archivo</button><button class="otro" data-carpeta>Elegir toda la carpeta</button></div></div>`;
 const donde = () => `<ol class="pasos"><li><b>En CS2</b>, abre «Ver» → «Tus partidas» y pulsa descargar en la que quieras.</li>
   <li><b>Pulsa «Elegir archivo»</b> y pega esta ruta en la barra de la ventana: <code>${RUTA}</code> <button data-copiar>Copiar</button></li>
   <li><b>Elige el archivo .dem</b> y espera unos segundos.</li></ol>`;
 function engancha(el) {
   el.querySelectorAll("[data-elegir]").forEach(b => b.onclick = () => $("#archivo").click());
-  el.querySelectorAll("[data-aportar]").forEach(b => b.onchange = () => guarda({aportar: b.checked}));
+  el.querySelectorAll("[data-carpeta]").forEach(b => b.onclick = () => $("#carpeta").click());
+  el.querySelectorAll("[data-aportar]").forEach(b => b.onchange = () => { guarda({aportar: b.checked}); aporta(); });
   el.querySelectorAll("[data-copiar]").forEach(b => b.onclick = () => navigator.clipboard.writeText(RUTA).then(() => b.textContent = "✓ Copiada"));
 }
 function anadir() {
@@ -133,7 +174,7 @@ async function ajustes(app) {
   app.innerHTML = `<div class="ajustes" style="max-width:640px"><h1 style="margin-top:0">Ajustes</h1>
     <label><div>Jugador<small>De quién son las partidas que ves.</small></div><select id="perfil">${Object.entries(perfiles).map(([id, p]) => `<option value="${esc(id)}" ${id === conf.me ? "selected" : ""}>${esc(p.nombre || id)} (${p.n})</option>`).join("")}</select></label>
     <label><div>Añadir otro jugador<small>La próxima partida te volverá a preguntar quién eres.</small></div><button id="otro">Añadir</button></label>
-    <label><div>Aportar a la base común<small>Datos de cada partida sin nombres ni SteamID, para calibrar los niveles. Apagado no se envía nada y todo sigue funcionando. <a href="${REPO}/blob/main/PRIVACIDAD.md" target="_blank" rel="noopener">Qué se envía exactamente</a></small></div><input type="checkbox" data-aportar ${conf.aportar !== false ? "checked" : ""}></label>
+    <label><div>Aportar a la base común<small>Datos de cada partida sin nombres ni SteamID, para calibrar los niveles. Encendido se envían todas las que tengas aquí; apagado no se envía nada y todo sigue funcionando. <a href="${REPO}/blob/main/PRIVACIDAD.md" target="_blank" rel="noopener">Qué se envía exactamente</a></small></div><input type="checkbox" data-aportar ${conf.aportar === true ? "checked" : ""}></label>
     <label><div>Que las partidas lleguen solas<small>La aplicación para Windows y Linux es opcional: las descarga al cerrar CS2 y añade la recomendación de compra.</small></div><a href="app/">Ver la aplicación</a></label>
     <label><div>Borrar mis partidas<small>Están guardadas solo en este navegador. No se pueden recuperar.</small></div><button id="borra" class="mal">Borrar todo</button></label></div>`;
   engancha(app);
@@ -150,7 +191,7 @@ window.CS2C_WEB = {anadir, ajustes, mapa: demo => ej ? Promise.resolve(ej.mapa) 
 addEventListener("dragover", e => { e.preventDefault(); document.body.classList.add("soltar"); });
 addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("soltar"); });
 addEventListener("drop", e => { e.preventDefault(); document.body.classList.remove("soltar"); if (e.dataTransfer.files.length) analiza(e.dataTransfer.files); });
-$("#archivo").onchange = e => { analiza(e.target.files); };
+for (const i of ["#archivo", "#carpeta"]) $(i).onchange = async e => { await analiza(e.target.files); e.target.value = ""; };
 
 (async () => {
   await abreBd();
@@ -164,6 +205,7 @@ $("#archivo").onchange = e => { analiza(e.target.files); };
   if (!ps.length) {
     $("#zona").innerHTML = zona(); $("#donde").innerHTML = donde(); engancha($("#portada"));
     $("#portada").hidden = false;
+    if (conf.aportar === undefined) pregunta();
     return;
   }
   const m = motor();
@@ -174,5 +216,6 @@ $("#archivo").onchange = e => { analiza(e.target.files); };
   if (EJEMPLO) sessionStorage.setItem("cs2c_vista", JSON.stringify({demo: ej.datos.demo}));
   document.body.classList.add("panel");
   const s = document.createElement("script"); s.src = "panel.js"; document.body.append(s);
+  if (!EJEMPLO) conf.aportar === undefined ? pregunta() : aporta();
 })().catch(e => { console.error(e); capa(`<h2>No se pudo abrir</h2><p>${esc(e.message)}</p><p>Si estás en modo privado, prueba en una ventana normal.</p>`); });
 })();

@@ -17,7 +17,6 @@ body.soltar::after { content: "Suelta la demo para analizarla"; position: fixed;
 .pri { background: var(--accent); border: 0; color: #fff; border-radius: 9px; padding: 11px 20px; font: inherit; font-weight: 700; cursor: pointer; }
 .sec { font-weight: 600; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.aporta { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; font-size: 13.5px; line-height: 1.45; color: var(--text-secondary); cursor: pointer; } .aporta input { margin-top: 3px; accent-color: var(--accent); flex: none; }
 .pasos { margin: 0; padding-left: 22px; color: var(--text-secondary); } .pasos li { margin: 10px 0; } .pasos b { color: var(--text-primary); }
 .pasos code { background: var(--surface-2); padding: 2px 7px; border-radius: 5px; font-size: 13px; overflow-wrap: anywhere; }
 .pasos button, .cab button, .ajustes label button, .ajustes select { background: var(--surface-2); border: 1px solid var(--border); color: var(--text-primary); border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
@@ -31,3 +30,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (max-width: 800px) { #portada .arriba, .tres { grid-template-columns: 1fr; } #portada header { margin-bottom: 32px; } #portada .arriba { gap: 28px; } }
 @media (max-width: 480px) { .quien { grid-template-columns: 1fr; } }
 .ajustes label > a { white-space: nowrap; }
+.botones { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.otro { background: transparent; border: 1px solid var(--border); color: var(--text-primary); border-radius: 9px; padding: 11px 18px; font: inherit; cursor: pointer; }
+#capa .grande { max-width: 720px; padding: 34px; font-size: 16px; line-height: 1.5; } #capa .grande h2 { font-size: 30px; line-height: 1.15; margin-bottom: 14px; text-wrap: balance; }
+.dos { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 18px 0; } .dos ul { margin: 6px 0 0; padding-left: 20px; }
+.resp { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 22px; }
+.resp button { background: var(--surface-2); border: 2px solid var(--accent); color: var(--text-primary); border-radius: 11px; padding: 15px; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; } .resp button:hover { background: var(--accent); color: #fff; }
+@media (max-width: 560px) { .dos, .resp { grid-template-columns: 1fr; } #capa .grande { padding: 22px; } }
