@@ -120,7 +120,7 @@ main { flex: 1; min-width: 0; height: 100vh; overflow-y: auto; }
 .rb { font-size: 12px; color: var(--text-muted); margin-bottom: 3px; }
 .rm { font-size: 13px; color: var(--text-secondary); margin: 2px 0; }
 @media (max-width: 900px) { .tac { grid-template-columns: 1fr; } .viewer { grid-template-columns: 1fr; } }
-.viewer { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 14px; }
+.viewer { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 14px; }
 .viewer .radar { max-width: none; }
 .vside { display: flex; flex-direction: column; gap: 12px; font-size: 13px; }
 .vside h4 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); }
@@ -133,6 +133,14 @@ main { flex: 1; min-width: 0; height: 100vh; overflow-y: auto; }
 .capa input { accent-color: var(--accent); }
 .capa .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 .capa small { margin-left: auto; color: var(--text-muted); }
+.vside h4 { display: flex; align-items: center; justify-content: space-between; min-height: 20px; }
+.mini { background: none; border: 0; color: var(--accent); font: inherit; font-size: 11.5px; letter-spacing: 0; text-transform: none; cursor: pointer; padding: 2px 0; }
+.jugs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; margin-top: 6px; }
+.jugs > div { min-width: 0; } .jugs .capa { min-width: 0; gap: 6px; } .jugs input { flex: none; }
+.nj { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gran { display: grid; grid-template-columns: 1fr auto auto; gap: 5px 12px; align-items: center; margin-top: 8px; color: var(--text-secondary); }
+.gran b { font-size: 11px; font-weight: 600; color: var(--text-muted); } .gran .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; margin-right: 8px; vertical-align: -1px; }
+.gran label { display: flex; align-items: center; gap: 4px; cursor: pointer; } .gran input { accent-color: var(--accent); } .gran small { color: var(--text-muted); min-width: 16px; }
 .radar .lvl { position: absolute; top: 8px; left: 10px; font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .08em; }
 details { margin-top: 8px; border-top: 1px solid var(--grid); padding-top: 8px; }
 summary { cursor: pointer; color: var(--accent); font-size: 12.5px; font-weight: 600; list-style: none; }
@@ -183,6 +191,8 @@ svg text { fill: var(--text-muted); font-size: 11px; }
 <script>
 const V = /*__DATA__*/{};
 const P = V.partidas || [];
+// la versión web (web/web.js) usa este mismo panel: guarda las partidas en el navegador en vez de pedirlas al programa
+const WEB = window.CS2C_WEB || null, RAIZ = WEB ? "" : "/";
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const mapName = m => esc((m || "?").replace(/^(de|cs|ar)_/, "").replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase()));
@@ -241,20 +251,34 @@ const MAPINFO = {
   de_nuke: {x: -3453, y: 2887, s: 7, low: -495}, de_train: {x: -2308, y: 2078, s: 4.082077, low: -50}, de_vertigo: {x: -3168, y: 1762, s: 4, low: 11700},
 };
 const RAD = 144; // radio de un humo en unidades del mapa
-let mv = {r: 0, quien: "todos", lvl: 0, capas: {caminos: true, muertes: true, humos: true, flashes: true, he: true, fuegos: true, ruido: true, shift: true}};
+let mv = {r: 0, quien: "todos", lvl: 0, jug: null, capas: {caminos: true, muertes: true, humos: true, humos_no: true, flashes: true, flashes_no: true, he: true, he_no: true, fuegos: true, fuegos_no: true, ruido: true, shift: true}};
+// jugadores marcados en el mapa: un grupo (mv.quien) o los que elijas uno a uno (mv.jug, solo para esa partida)
+const mismoEquipo = (m, i) => { const yo = m.yo ?? -1; return yo < 0 ? m.jugadores[i][2] === 3 : m.jugadores[i][2] === m.jugadores[yo][2]; };
+function marcados(p) {
+  const m = p.mapa2d, yo = m.yo ?? -1;
+  if (mv.jug && mv.jug.demo === p.demo) return mv.jug.set;
+  return new Set(m.jugadores.map((_, i) => i).filter(i => mv.quien === "todos" || (mv.quien === "yo" ? i === yo : mv.quien !== "nadie" && mismoEquipo(m, i) === (mv.quien === "equipo"))));
+}
 function viewer(p) {
   const m = p.mapa2d, mi = MAPINFO[p.mapa];
   if (!m || !mi) return "";
   const nr = m.rondas.length;
-  const capas = [["caminos", "Recorridos", "#8b97a8"], ["muertes", "Muertes", "#e5534b"], ["humos", "Humos (útil / inútil)", "#c9d1d9"], ["flashes", "Flashes (buena / mala)", "#f5d547"],
-    ["he", "HE (daña / no)", "#3fbf5f"], ["fuegos", "Fuegos (daña / no)", "#f0883e"], ["ruido", "Tu ruido innecesario", "#e5534b"], ["shift", "Tu shift sin necesidad", "#4ea1ff"]];
+  const capas = [["caminos", "Recorridos", "#8b97a8"], ["muertes", "Muertes", "#e5534b"], ["ruido", "Tu ruido innecesario", "#e5534b"], ["shift", "Tu shift sin necesidad", "#4ea1ff"]];
+  const granadas = [["humos", "Humos", "#c9d1d9"], ["flashes", "Flashes", "#f5d547"], ["he", "HE", "#3fbf5f"], ["fuegos", "Fuegos", "#f0883e"]];
+  const sel = marcados(p), yo = m.yo ?? -1;
+  const grupo = mio => m.jugadores.map((j, i) => [j, i]).filter(([j, i]) => j[0] !== "0" && mismoEquipo(m, i) === mio).sort((a, b) => (b[1] === yo) - (a[1] === yo))
+    .map(([j, i]) => `<label class="capa"><input type="checkbox" data-mj="${i}" ${sel.has(i) ? "checked" : ""}><span class="nj" title="${esc(j[1])}">${esc(j[1]) || "?"}${i === yo ? " (tú)" : ""}</span></label>`).join("");
+  const casilla = (k, t) => `<label title="${t}"><input type="checkbox" data-c="${k}" aria-label="${t}" ${mv.capas[k] ? "checked" : ""}><small id="n-${k}"></small></label>`;
   return `<div class="h2">Mapa 2D de la partida</div><div class="card viewer">
     <div><div class="radar" id="radar"></div></div>
     <div class="vside">
       <div><h4>Ronda</h4><div class="rbtns"><button class="all ${mv.r ? "" : "sel"}" data-r="0">Todas</button>${Array.from({length: nr}, (_, i) => `<button data-r="${i + 1}" class="${mv.r === i + 1 ? "sel" : ""}">${i + 1}</button>`).join("")}</div></div>
-      <div><h4>Jugadores</h4><div class="seg">${[["yo", "Tú"], ["equipo", "Tu equipo"], ["rivales", "Rivales"], ["todos", "Todos"]].map(([k, l]) => `<button data-q="${k}" class="${mv.quien === k ? "sel" : ""}">${l}</button>`).join("")}</div></div>
+      <div><h4>Jugadores<button class="mini" data-q="nadie">Desmarcar todos</button></h4><div class="seg">${[["yo", "Tú"], ["equipo", "Equipo"], ["rivales", "Rivales"], ["todos", "Todos"]].filter(([k]) => yo >= 0 || k === "todos").map(([k, l]) => `<button data-q="${k}">${l}</button>`).join("")}</div>
+        <div class="jugs"><div>${grupo(true)}</div><div>${grupo(false)}</div></div></div>
       ${mi.low != null ? `<div><h4>Nivel</h4><div class="seg"><button data-l="0" class="${mv.lvl ? "" : "sel"}">Superior</button><button data-l="1" class="${mv.lvl ? "sel" : ""}">Inferior</button></div></div>` : ""}
-      <div><h4>Capas</h4>${capas.map(([k, l, c]) => `<label class="capa"><input type="checkbox" data-c="${k}" ${mv.capas[k] ? "checked" : ""}><span class="sw" style="background:${c}"></span>${l}<small id="n-${k}"></small></label>`).join("")}</div>
+      <div><h4>Capas<button class="mini" id="capas-todo"></button></h4>${capas.map(([k, l, c]) => `<label class="capa"><input type="checkbox" data-c="${k}" ${mv.capas[k] ? "checked" : ""}><span class="sw" style="background:${c}"></span>${l}<small id="n-${k}"></small></label>`).join("")}
+        <div class="gran"><span></span><b>Efectivas</b><b>No efect.</b>${granadas.map(([k, l, c]) => `<span><span class="sw" style="background:${c}"></span>${l}</span>${casilla(k, l + " efectivos")}${casilla(k + "_no", l + " no efectivos")}`).join("")}</div>
+        <div class="note">Efectiva: el humo cortó la visión entre rivales, la flash cegó a algún rival, la HE o el fuego hicieron daño.</div></div>
       <div style="color:var(--text-muted);font-size:12px">En «Todas» ves todos los recorridos de la partida superpuestos; elige una ronda para verla en detalle. Pasa el ratón por cualquier marca para ver qué pasó.</div>
     </div></div>`;
 }
@@ -266,7 +290,7 @@ function drawViewer(p) {
   const inLvl = z10 => mi.low == null ? true : (mv.lvl ? z10 * 10 < mi.low : z10 * 10 >= mi.low);
   const rondaOk = r => !mv.r || r === mv.r;
   const teamIn = (r, i) => { const R = m.rondas[(r || 1) - 1]; return R ? R.equipos[i] : m.jugadores[i][2]; };
-  const quienOk = (r, i) => { if (mv.quien === "todos") return true; if (mv.quien === "yo") return i === yo; const mine = teamIn(r, yo) === teamIn(r, i); return mv.quien === "equipo" ? mine : !mine; };
+  const sel = marcados(p), quienOk = (r, i) => sel.has(i);
   const col = (r, i) => i === yo ? "#ffffff" : teamIn(r, i) === 3 ? "#5fa8ff" : "#f0a531";
   const nm = i => esc(m.jugadores[i] ? m.jugadores[i][1] : "?");
   const out = [], cnt = {};
@@ -287,7 +311,7 @@ function drawViewer(p) {
   // granadas
   const G = {0: "humos", 1: "flashes", 2: "he", 3: "fuegos"};
   for (const g of m.granadas) {
-    const [t, r, i, x, y, z, a, b] = g, k = G[t];
+    const [t, r, i, x, y, z, a, b] = g, k = G[t] + ((t === 0 ? a >= 8 : a > 0) ? "" : "_no");
     if (!mv.capas[k] || !rondaOk(r) || !quienOk(r, i) || !inLvl(z)) continue; inc(k);
     const cx = X(x), cy = Y(y);
     if (t === 0) { const ok = a >= 8; out.push(`<circle cx="${cx}" cy="${cy}" r="${RAD / mi.s}" fill="#c9d1d9" fill-opacity="${ok ? .45 : .15}" stroke="${ok ? "#ffffff" : "#e5534b"}" stroke-width="3" ${ok ? "" : 'stroke-dasharray="8 6"'} ${tipd(`Humo de ${nm(i)} (ronda ${r}): ${ok ? `cortó ${(a / 16).toFixed(1)} s de visión entre rivales` : "no tapó ninguna línea de visión"}`)}/>`); }
@@ -306,18 +330,23 @@ function drawViewer(p) {
   // ruido y shift (solo los tuyos)
   const d = p.detalle || {};
   for (const [k, arr, c, rr] of [["shift", d.shift || [], "#4ea1ff", 8], ["ruido", d.ruido || [], "#e5534b", 11]]) {
-    if (!mv.capas[k] || mv.quien === "rivales") continue;
+    if (!mv.capas[k] || !sel.has(yo)) continue;
     for (const q of arr) { if (!rondaOk(q[3] || 0) || !inLvl(q[2] / 10)) continue; inc(k);
       out.push(`<circle cx="${X(q[0])}" cy="${Y(q[1])}" r="${rr}" fill="${c}" stroke="#0b0f17" stroke-width="3" ${tipd(k === "ruido" ? `Ronda ${q[3]}: pasos que te delatan (vas solo, nadie te ha visto, enemigo cerca)` : `Ronda ${q[3]}: shift sin ningún enemigo a menos de 2500 u`)}/>`); }
   }
-  el.innerHTML = `<svg viewBox="0 0 1024 1024"><image href="/radar/${p.mapa}${mv.lvl ? "_lower" : ""}.png" width="1024" height="1024" opacity=".8"/>${out.join("")}</svg>`;
+  el.innerHTML = `<svg viewBox="0 0 1024 1024"><image href="${RAIZ}radar/${p.mapa}${mv.lvl ? "_lower" : ""}.png" width="1024" height="1024" opacity=".8"/>${out.join("")}</svg>`;
   Object.keys(mv.capas).forEach(k => { const n = $("#n-" + k); if (n) n.textContent = cnt[k] || ""; });
   el.querySelectorAll("[data-t]").forEach(x => { x.style.cursor = "help"; x.onmousemove = e => tip(e, x.dataset.t); x.onmouseleave = untip; });
   const re = () => { app.innerHTML = match(view); hoverMets(""); drawViewer(P[view]); bindRounds(); };
   document.querySelectorAll(".rbtns button").forEach(b => b.onclick = () => { mv.r = +b.dataset.r; re(); });
-  document.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { mv.quien = b.dataset.q; re(); });
+  const elegido = mv.jug && mv.jug.demo === p.demo ? "" : mv.quien;
+  document.querySelectorAll("[data-q]").forEach(b => { b.classList.toggle("sel", b.dataset.q === elegido); b.onclick = () => { mv.quien = b.dataset.q; mv.jug = null; drawViewer(p); }; });
+  document.querySelectorAll("[data-mj]").forEach(b => { b.checked = sel.has(+b.dataset.mj); b.onchange = () => { const n = new Set(sel); b.checked ? n.add(+b.dataset.mj) : n.delete(+b.dataset.mj); mv.jug = {demo: p.demo, set: n}; drawViewer(p); }; });
+  const alguna = Object.values(mv.capas).some(x => x), bt = $("#capas-todo");
+  bt.textContent = alguna ? "Desmarcar todas" : "Marcar todas";
+  bt.onclick = () => { for (const k in mv.capas) mv.capas[k] = !alguna; drawViewer(p); };
   document.querySelectorAll("[data-l]").forEach(b => b.onclick = () => { mv.lvl = +b.dataset.l; re(); });
-  document.querySelectorAll("[data-c]").forEach(b => b.onchange = () => { mv.capas[b.dataset.c] = b.checked; drawViewer(p); });
+  document.querySelectorAll("[data-c]").forEach(b => { b.checked = mv.capas[b.dataset.c]; b.onchange = () => { mv.capas[b.dataset.c] = b.checked; drawViewer(p); }; });
 }
 const app = document.getElementById("app");
 function buscar() {
@@ -325,7 +354,7 @@ function buscar() {
 }
 function bindRounds() {
   document.querySelectorAll(".rr[data-ronda]").forEach(x => x.onclick = () => {
-    mv.r = +x.dataset.ronda; mv.quien = "todos";
+    mv.r = +x.dataset.ronda; mv.quien = "todos"; mv.jug = null;
     const p = P[view]; app.innerHTML = match(view); hoverMets(""); drawViewer(p); bindRounds();
     const r = $("#radar"); if (r) r.scrollIntoView({behavior: "smooth", block: "center"});
   });
@@ -338,7 +367,7 @@ function noiseMap(p) {
   return `<div class="h2">Mapa del sonido</div><div class="card">
     <div class="leyenda"><span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#e5534b"></i> Ruido innecesario (${d.ruido.length} pasos)</span>
     <span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#4ea1ff"></i> Shift sin necesidad (todos los rivales localizados y lejos)</span></div>
-    <div class="radares">${lvls.map(([suf, f, lab]) => `<div class="radar"><svg viewBox="0 0 1024 1024"><image href="/radar/${p.mapa}${suf}.png" width="1024" height="1024" opacity=".85"/>
+    <div class="radares">${lvls.map(([suf, f, lab]) => `<div class="radar"><svg viewBox="0 0 1024 1024"><image href="${RAIZ}radar/${p.mapa}${suf}.png" width="1024" height="1024" opacity=".85"/>
       ${d.shift.filter(q => f(q[2])).map(q => dot(q, "#4ea1ff", 9)).join("")}${d.ruido.filter(q => f(q[2])).map(q => dot(q, "#e5534b", 13)).join("")}</svg>${lab ? `<div class="lvl">${lab}</div>` : ""}</div>`).join("")}</div></div>`;
 }
 const tip = (e, h) => { tt.innerHTML = h; tt.style.opacity = 1; tt.style.left = Math.min(e.clientX + 14, innerWidth - tt.offsetWidth - 8) + "px"; tt.style.top = (e.clientY + 14) + "px"; };
@@ -349,9 +378,9 @@ let view = "general";  // o índice de partida
 function side() {
   const s = $("#side");
   s.innerHTML = `
-    <div class="brand"><img class="logo" src="/icon.png" alt=""><div><b>CS2 Coach <span style="font-size:10.5px;font-weight:600;color:var(--text-muted);margin-left:3px">${esc(V.version || "")}</span></b><small>${esc(V.nombre || "")}</small></div></div>
+    <div class="brand"><img class="logo" src="${RAIZ}icon.png" alt=""><div><b>CS2 Coach <span style="font-size:10.5px;font-weight:600;color:var(--text-muted);margin-left:3px">${esc(V.version || "")}</span></b><small>${esc(V.nombre || "")}</small></div></div>
     <div class="nav"><button data-v="general" class="${view === "general" ? "sel" : ""}">📋 Resumen y progreso</button></div>
-    <div class="side-title">Historial · ${P.length} partidas</div>
+    <div class="side-title">Historial · ${P.length} partida${P.length === 1 ? "" : "s"}</div>
     <div class="hist">${P.map((p, i) => i).reverse().map(i => { const p = P[i], [c] = res(p), d = p.delta;
       return `<button data-v="${i}" class="${view === i ? "sel" : ""}">
         <div class="mapico">${mapName(p.mapa).slice(0, 3).toUpperCase()}</div>
@@ -359,9 +388,9 @@ function side() {
         <div class="s ${c}">${p.score ? p.score.join("–") : "—"}<small class="${d > 0 ? "win" : d < 0 ? "loss" : "draw"}">${d ? (d > 0 ? "+" : "") + d : ""}</small></div>
       </button>`; }).join("")}</div>
     <div class="side-foot">${V.estado ? `<div class="estado">⏳ ${esc(V.estado)}</div>` : V.ultimo ? `<div class="estado">${esc(V.ultimo)}</div>` : ""}
-      ${V.estado ? "" : `<div class="nav" style="padding:0"><button id="buscar">🔄 Buscar partidas ahora</button></div>`}
+      ${V.estado ? "" : `<div class="nav" style="padding:0"><button id="buscar">${WEB ? "➕ Añadir partidas" : "🔄 Buscar partidas ahora"}</button></div>`}
       <div class="nav" style="padding:0"><button data-v="ajustes" class="${view === "ajustes" ? "sel" : ""}">⚙️ Ajustes</button></div></div>`;
-  const bb = s.querySelector("#buscar"); if (bb) bb.onclick = buscar;
+  const bb = s.querySelector("#buscar"); if (bb) bb.onclick = WEB ? WEB.anadir : buscar;
   s.querySelectorAll("button[data-v]").forEach(b => b.onclick = () => { view = ["general", "ajustes"].includes(b.dataset.v) ? b.dataset.v : +b.dataset.v; mv.r = 0; mv.lvl = 0; render(); $("main").scrollTop = 0; });
 }
 
@@ -477,7 +506,7 @@ function fichaTexto(p, j) {
     f.f.length ? `• Lo mejor: ${f.f.map(val).join(", ")}` : "",
     f.d.length ? `• A mejorar: ${f.d.map(val).join(", ")}` : "",
     `(cada número es el Premier de la gente que juega así)`,
-    V.descarga ? `\nSi quieres tu ficha de todas tus partidas con consejos, es gratis y va solo: ${V.descarga}` : ""].filter(Boolean).join("\n");
+    V.descarga ? `\nSi quieres tu ficha de todas tus partidas con consejos, es gratis y sin instalar nada: ${V.descarga}` : ""].filter(Boolean).join("\n");
 }
 function ficha(p, j) {
   const f = j.ficha, ref = j.premier;
@@ -488,7 +517,7 @@ function ficha(p, j) {
     <div class="cats">${(V.cats || []).map((c, i) => `<div class="cat"><div class="cat-h"><b>${c}</b>${eqb(f.c[i], ref)}</div>
       ${(V.meta || []).filter(m => m.cat === c).map(m => metRow({...m, valor: (f.m[m.key] || [])[0], equiv: (f.m[m.key] || [])[1]}, ref)).join("")}</div>`).join("")}</div>
     <div class="note" style="margin-top:10px">Los colores comparan con su propio Premier. Las métricas con pocos datos en la partida salen como —.</div>
-    <div class="top" style="margin:16px 0 0"><div class="sub">¿Se la pasas? Le llega con el enlace para instalar CS2 Coach y ver la suya de cada partida.</div>
+    <div class="top" style="margin:16px 0 0"><div class="sub">¿Se la pasas? Le llega con el enlace a la web de CS2 Coach, para ver la suya de cada partida sin instalar nada.</div>
       <div class="btns"><button class="pri" id="copiar">📋 Copiar para enviársela</button><button id="cerrar">Cerrar</button></div></div></div>`;
   document.body.appendChild(d);
   hoverMets("Valor de " + esc(j.name) + " en esta partida.");
@@ -571,6 +600,7 @@ function bienvenida() {
 function render() {
   side();
   const app = $("#app");
+  if (view === "ajustes" && WEB) return WEB.ajustes(app);
   if (view === "ajustes") {
     app.innerHTML = ajustes();
     $("#dpi").onchange = e => fetch("/config", {method: "POST", body: JSON.stringify({dpi: +e.target.value || null})}).then(() => location.reload());
@@ -597,7 +627,7 @@ function render() {
   if (view !== "general") {
     const p = P[view];
     if (p.mapa2d === undefined && p.demo) {
-      fetch("/mapa/" + p.demo.replace(".dem", "")).then(r => r.ok ? r.json() : null).catch(() => null).then(m => { p.mapa2d = m; if (P[view] === p) { app.innerHTML = match(view); hoverMets(""); drawViewer(p); bindRounds(); bindFichas(p); } });
+      (WEB ? WEB.mapa(p.demo) : fetch("/mapa/" + p.demo.replace(".dem", "")).then(r => r.ok ? r.json() : null)).catch(() => null).then(m => { p.mapa2d = m; if (P[view] === p) { app.innerHTML = match(view); hoverMets(""); drawViewer(p); bindRounds(); bindFichas(p); } });
     } else drawViewer(p);
     bindRounds(); bindFichas(p);
   }

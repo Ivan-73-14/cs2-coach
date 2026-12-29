@@ -5,3 +5,4 @@ __pycache__/
 *.dem.bz2
 dist/
 admin/mallas_originales/
+web/motor/target/

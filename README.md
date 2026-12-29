@@ -2,6 +2,8 @@
 
 Entrenador personal de Counter-Strike 2 que corre **en tu PC**. Cuando cierras CS2 descarga tus partidas, las analiza en segundos y te dice qué mejorar, comparándote con jugadores reales de tu nivel.
 
+**Pruébalo sin instalar nada: <https://ivan-73-14.github.io/cs2-coach/>**. Abres una demo y se analiza en tu navegador, sin subirla. La aplicación es opcional: hace lo mismo, pero sola después de cada partida.
+
 - **Sin hacer nada:** ni descargar demos, ni pegar códigos, ni crear cuentas. Se instala solo y arranca con el sistema.
 - **Ligero:** un único ejecutable de 6,6 MB (Windows). En segundo plano ocupa unos 12 MB de RAM y no hace nada mientras juegas.
 - **Rápido:** una demo de 250 MB se analiza en unos 3 segundos.
@@ -38,7 +40,8 @@ La calibración ("los de 7500 juegan así") se ajusta con todas las partidas de 
 
 | Carpeta | Contenido |
 |---|---|
-| `app/` | La aplicación (Rust): `analysis.rs` (métricas), `coach.rs` (veredictos y consejos), `main.rs` (servicio, descargas, panel), `assets/panel.html` |
+| `app/` | La aplicación (Rust): `analysis.rs` (métricas), `coach.rs` (veredictos y consejos), `recorridos.rs` (formato compacto de los recorridos), `comun.rs` (lo que se comparte con la web), `main.rs` (servicio, descargas, panel), `assets/panel.html` |
+| `web/` | La versión web: `motor/` (el mismo análisis compilado a WebAssembly), `web.js` y `construir.py`, que la monta con el panel de la aplicación. Se publica sola con `.github/workflows/web.yml` |
 | `admin/` | Herramientas del administrador (Python): esquema de Supabase, descarga de la base común, ajuste y publicación de la calibración |
 | `legado/` | Prototipo en Python, incluido el análisis de voz y calls, pendiente de portar |
 | `third_party/` | Dependencias con licencia MIT (ver su README) |
@@ -63,6 +66,9 @@ Firma de código gratuita para proyectos de código abierto proporcionada por [S
 cd app
 cargo build --release                                   # Linux
 cargo build --release --target x86_64-pc-windows-gnu    # Windows (necesita mingw-w64)
+
+# versión web, en web/dist
+cd web/motor && cargo build --release --target wasm32-unknown-unknown && python3 ../construir.py
 ```
 
 ## Hoja de ruta

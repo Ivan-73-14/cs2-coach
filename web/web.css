@@ -1,0 +1,33 @@
+[hidden] { display: none !important; }
+body:not(.panel) > aside, body:not(.panel) > main { display: none; }
+body:not(.panel) { display: block; }
+body.soltar::after { content: "Suelta la demo para analizarla"; position: fixed; inset: 12px; z-index: 50; display: grid; place-items: center; border: 3px dashed var(--accent); border-radius: 16px; background: rgba(10, 15, 23, .85); color: #fff; font-size: 26px; font-weight: 700; pointer-events: none; }
+#portada { max-width: 1080px; margin: 0 auto; padding: 22px 20px 60px; font-size: 16px; line-height: 1.55; }
+#portada header { display: flex; align-items: center; gap: 12px; margin-bottom: 56px; } #portada header b { font-size: 18px; margin-right: auto; } #portada header img { border-radius: 9px; }
+#portada a, .caja a, .ajustes a { color: var(--accent); }
+#portada header a { color: var(--text-secondary); text-decoration: none; margin-left: 10px; }
+#portada .arriba { display: grid; grid-template-columns: 1.05fr 1fr; gap: 48px; align-items: center; margin-top: 0; }
+#portada h1 { font-size: clamp(32px, 5vw, 50px); line-height: 1.08; margin: 0 0 18px; letter-spacing: -.02em; text-wrap: balance; }
+#portada p { color: var(--text-secondary); margin: 0 0 14px; } #portada .fuerte { color: var(--text-primary); }
+#portada section { margin-top: 64px; } #portada h2 { font-size: 24px; margin: 0 0 16px; } #portada h3 { font-size: 17px; margin: 0 0 6px; }
+.tres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
+#portada footer { margin-top: 70px; color: var(--text-muted); font-size: 13.5px; }
+.zona { border: 2px dashed var(--border); border-radius: 14px; background: var(--surface-1); padding: 40px 20px; display: grid; justify-items: center; gap: 6px; text-align: center; }
+.zona b { font-size: 19px; } .zona span { color: var(--text-muted); font-size: 14px; margin-bottom: 14px; }
+.pri { background: var(--accent); border: 0; color: #fff; border-radius: 9px; padding: 11px 20px; font: inherit; font-weight: 700; cursor: pointer; }
+.sec { font-weight: 600; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.aporta { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; font-size: 13.5px; line-height: 1.45; color: var(--text-secondary); cursor: pointer; } .aporta input { margin-top: 3px; accent-color: var(--accent); flex: none; }
+.pasos { margin: 0; padding-left: 22px; color: var(--text-secondary); } .pasos li { margin: 10px 0; } .pasos b { color: var(--text-primary); }
+.pasos code { background: var(--surface-2); padding: 2px 7px; border-radius: 5px; font-size: 13px; overflow-wrap: anywhere; }
+.pasos button, .cab button, .ajustes label button, .ajustes select { background: var(--surface-2); border: 1px solid var(--border); color: var(--text-primary); border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.ajustes label .mal { background: transparent; border-color: var(--critical); color: var(--critical); }
+#capa .caja { max-width: 620px; width: 100%; } #capa h2 { margin: 0 0 8px; } #capa p, #capa li { color: var(--text-secondary); overflow-wrap: anywhere; } #capa .pasos { margin-top: 18px; }
+#capa progress { width: 100%; height: 10px; accent-color: var(--accent); }
+.cab { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.quien { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; } .quien > div { display: grid; gap: 8px; min-width: 0; align-content: start; }
+.quien button { display: flex; justify-content: space-between; gap: 10px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-primary); border-radius: 9px; padding: 11px 13px; font: inherit; cursor: pointer; min-width: 0; }
+.quien button:hover { border-color: var(--accent); } .quien b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .quien span { color: var(--text-muted); }
+@media (max-width: 800px) { #portada .arriba, .tres { grid-template-columns: 1fr; } #portada header { margin-bottom: 32px; } #portada .arriba { gap: 28px; } }
+@media (max-width: 480px) { .quien { grid-template-columns: 1fr; } }
+.ajustes label > a { white-space: nowrap; }

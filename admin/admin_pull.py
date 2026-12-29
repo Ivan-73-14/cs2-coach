@@ -16,19 +16,25 @@ except Exception:
 if out and "creado" not in out[0]:
     out = []          # formato viejo sin fecha de subida: se baja todo una vez
 desde = max((o["creado"] for o in out), default="1970-01-01")
-q = ("select partida, subido_por, mapa, fecha, rondas, version, encode(datos,'hex'), coalesce(encode(detalle_rondas,'hex'),''), creado "
+q = ("select partida, subido_por, mapa, fecha, rondas, version, encode(datos,'hex'), coalesce(encode(detalle_rondas,'hex'),''), "
+     "coalesce(encode(jugadores,'hex'),''), creado "
      f"from partidas where creado > '{desde}' order by creado")
 r = subprocess.run(["psql", f"host={cfg['pooler']} port=5432 dbname=postgres user=postgres.{cfg['ref']} sslmode=require",
                     "-tA", "-F", "\t", "-c", q], env=dict(os.environ, PGPASSWORD=pw), capture_output=True, text=True, check=True)
 import zlib
 nuevas = 0
 for line in r.stdout.splitlines():
-    partida, por, mapa, fecha, rondas, version, hx, rc_hx, creado = line.split("\t")
+    partida, por, mapa, fecha, rondas, version, hx, rc_hx, seud, creado = line.split("\t")
     if version not in ("s1", "s2", "s3"):
         continue
     rc = json.loads(zlib.decompress(bytes.fromhex(rc_hx))) if rc_hx else None
+    js = c.unpack(bytes.fromhex(hx))
+    # seudónimo de cada jugador (6 bytes, mismo orden): el mismo en todas sus partidas; las apps viejas no lo mandan
+    if len(seud) == 12 * len(js):
+        for i, j in enumerate(js):
+            j["seud"] = seud[12 * i:12 * i + 12]
     out.append({"partida": partida, "subido_por": por, "mapa": mapa, "fecha": fecha, "rondas": int(rondas), "creado": creado,
-                "jugadores": c.unpack(bytes.fromhex(hx)), "habitos": c.unpack_habitos(bytes.fromhex(hx)), "rc": rc})
+                "jugadores": js, "habitos": c.unpack_habitos(bytes.fromhex(hx)), "rc": rc})
     nuevas += 1
 json.dump(out, open(dst, "w"), separators=(",", ":"))
 print(f"{nuevas} nuevas · {len(out)} partidas, {len({o['subido_por'] for o in out})} usuarios, {sum(len(o['jugadores']) for o in out)} jugadores")

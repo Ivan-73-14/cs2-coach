@@ -10,7 +10,10 @@ mod overlay_win;
 mod coach;
 mod demo;
 mod geometry;
+mod recorridos;
+mod comun;
 
+use comun::*;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
@@ -23,6 +26,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 const PORT: u16 = 47613;
 const SUPA: &str = "https://akbiyzfywnhzpsbsyqpd.supabase.co";
 const KEY: &str = "sb_publishable_H8PJyk5InHU4Y1pGxTlSuw_Pzt7e5vP";
+const WEB: &str = "https://ivan-73-14.github.io/cs2-coach/";
 const TEMPLATE: &str = include_str!("../assets/panel.html");
 const ICON: &[u8] = include_bytes!("../assets/icon.png");
 const COMPRA: &str = include_str!("../assets/compra.html");
@@ -568,80 +572,7 @@ fn boiler() -> Option<(u64, Vec<Partida>)> {
     Some((me, ps))
 }
 
-// ---------------- base común (mismo formato que community.py, esquema s1) ----------------
-const FIELDS: &[(&str, f64, f64)] = &[
-    ("premier", 1.0, 0.0), ("team", 1.0, 0.0), ("kills", 1.0, 0.0), ("deaths", 1.0, 0.0), ("assists", 1.0, 0.0),
-    ("adr", 10.0, 0.0), ("hs_pct", 10.0, 0.0), ("trade_pct", 10.0, 0.0), ("muertes_tradeadas", 1.0, 0.0), ("trades_hechos", 1.0, 0.0),
-    ("primera_kill", 1.0, 0.0), ("primera_muerte", 1.0, 0.0),
-    ("cp_mediana", 100.0, 0.0), ("cp_n", 1.0, 0.0), ("cp_buena_pct", 10.0, 0.0), ("aparece_fuera_pct", 10.0, 0.0),
-    ("ttd_ms", 1.0, 0.0), ("ttd_n", 1.0, 0.0), ("reaccion_ms", 1.0, 0.0), ("reaccion_n", 1.0, 0.0),
-    ("precision_pct", 10.0, 0.0), ("precision_n", 1.0, 0.0), ("primer_disparo_pct", 10.0, 0.0), ("primer_disparo_n", 1.0, 0.0),
-    ("recoil_pct", 10.0, 0.0), ("recoil_n", 1.0, 0.0), ("strafe_mal_pct", 10.0, 0.0), ("disparos", 1.0, 0.0),
-    ("suelo_pct", 10.0, 0.0), ("suelo_contacto_pct", 10.0, 0.0), ("pasos_cerca_por_ronda", 1000.0, 0.0), ("pasos_malos", 1.0, 0.0),
-    ("shift_innecesario_ronda", 100.0, 0.0), ("info_ignorada_pct", 10.0, 0.0), ("info_ocasiones", 1.0, 0.0),
-    ("espalda_pct", 10.0, 0.0), ("giro_tarde", 1.0, 0.0), ("giro_ok", 1.0, 0.0), ("muertes_corriendo", 1.0, 0.0),
-    ("utilidad_valor_ronda", 100.0, 10.0), ("utilidad_tiradas_ronda", 100.0, 0.0), ("utilidad_perdida_ronda", 1.0, 0.0),
-    ("flash_enemigos_s", 10.0, 0.0), ("flash_equipo_s", 10.0, 0.0), ("dmg_he", 1.0, 0.0), ("dmg_molotov", 1.0, 0.0),
-    // esquema 2
-    ("angulos_pct", 10.0, 0.0), ("angulos_n", 1.0, 0.0),
-    // esquema 3: duelos cara a cara
-    ("duelos_n", 1.0, 0.0), ("duelos_pct", 10.0, 0.0), ("duelos_rival_premier", 1.0, 0.0),
-];
-
-/// hábitos de ataque de cada equipo: [premier medio, rondas de T, plantas A, plantas B]
-fn habitos(m: &Value) -> Vec<(u16, u8, u8, u8)> {
-    let h = &m["tacticas"]["habitos"];
-    let me = m["me"].as_str().unwrap_or("");
-    let my_team = m["players"].get(me).and_then(|p| p["team"].as_i64());
-    let mut out = vec![];
-    for (k, own) in [("yo", true), ("rival", false)] {
-        let Some(v) = h[k].as_array() else { continue };
-        let pr: Vec<f64> = m["players"].as_object().map(|o| o.values().filter(|p| (p["team"].as_i64() == my_team) == own)
-            .filter_map(|p| p["premier"].as_f64()).filter(|x| *x > 0.0).collect()).unwrap_or_default();
-        let avg = if pr.is_empty() { 0.0 } else { pr.iter().sum::<f64>() / pr.len() as f64 };
-        let g = |i: usize| v.get(i).and_then(|x| x.as_u64()).unwrap_or(0).min(255) as u8;
-        out.push((avg.round().min(65534.0) as u16, g(0), g(1), g(2)));
-    }
-    out
-}
-
-fn pack(players: &[&Value], hab: &[(u16, u8, u8, u8)]) -> Vec<u8> {
-    let n = players.len();
-    let mut raw = vec![3u8, n as u8];
-    for (f, sc, off) in FIELDS {
-        for p in players {
-            let v = p.get(*f).and_then(|x| x.as_f64());
-            let q: u16 = match v {
-                Some(x) if !x.is_nan() => ((x + off) * sc).round().clamp(0.0, 65534.0) as u16,
-                _ => 65535,
-            };
-            raw.extend_from_slice(&q.to_le_bytes());
-        }
-    }
-    raw.push(hab.len() as u8);
-    for (p, t, a, b) in hab { raw.extend_from_slice(&p.to_le_bytes()); raw.extend_from_slice(&[*t, *a, *b]); }
-    miniz_oxide::deflate::compress_to_vec_zlib(&raw, 9)
-}
-
-fn sha(s: &str) -> String {
-    Sha256::digest(s.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn iso(ts: i64) -> String {
-    let (days, secs) = (ts.div_euclid(86400), ts.rem_euclid(86400));
-    // días desde 1970 -> fecha civil (algoritmo de H. Hinnant)
-    let z = days + 719468;
-    let era = z.div_euclid(146097);
-    let doe = z - era * 146097;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}+00:00", secs / 3600, secs / 60 % 60, secs % 60)
-}
-
+// ---------------- base común ----------------
 fn upload_all() {
     // el jugador puede apagar el envío en Ajustes («Aportar a la base común»)
     if !cfg()["aportar"].as_bool().unwrap_or(true) { return; }
@@ -650,25 +581,8 @@ fn upload_all() {
     for m in load_matches() {
         let key = m["demo"].as_str().unwrap_or("").replace(".dem", "");
         if key.is_empty() || done.contains(&key) { continue; }
-        let Some(mid) = key.split('_').nth(1) else { continue };
-        // demo suelta: el nombre del archivo no identifica la partida (dos personas pueden usar el mismo), se usa su contenido
-        let mid = if key.starts_with("match730_") { mid.to_string() } else { huella(&m) };
-        let ps: Vec<&Value> = m["players"].as_object().map(|o| o.values().collect()).unwrap_or_default();
-        if ps.len() < 10 { done.push(key); continue; }
-        let row = json!({
-            "partida": sha(&format!("cs2coach-partida:{mid}")),
-            "subido_por": sha(&format!("cs2coach-usuario:{}", m["me"].as_str().unwrap_or(""))),
-            "mapa": m["map"].as_str().unwrap_or("").chars().take(40).collect::<String>(),
-            "fecha": iso(m["fecha"].as_i64().unwrap_or(0)),
-            "rondas": m["rounds"], "version": "s3",
-            "datos": format!("\\x{}", pack(&ps, &habitos(&m)).iter().map(|b| format!("{b:02x}")).collect::<String>()),
-        });
-        let mut row = row;
-        // economía por ronda y defensa CT (JSON comprimido, ~0,7 KB)
-        if m["rc"].is_object() {
-            let z = miniz_oxide::deflate::compress_to_vec_zlib(&serde_json::to_vec(&m["rc"]).unwrap(), 9);
-            if z.len() <= 12000 { row["detalle_rondas"] = json!(format!("\\x{}", z.iter().map(|b| format!("{b:02x}")).collect::<String>())); }
-        }
+        if m["players"].as_object().map_or(0, |o| o.len()) < 10 { done.push(key); continue; }
+        let Some(row) = fila(&m) else { continue };
         let url = format!("{SUPA}/rest/v1/partidas");
         let body = serde_json::to_vec(&row).unwrap();
         // 201 = subida; 409 = ya la subió otro (misma partida): las dos cuentan como hechas
@@ -713,22 +627,6 @@ fn save_match(j: &std::path::Path, mut v: Value) {
     let _ = std::fs::write(j, serde_json::to_vec(&v).unwrap());
 }
 
-/// identifica una partida por su contenido (mapa, rondas y marcador de los jugadores), venga de donde venga la demo
-fn huella(m: &Value) -> String {
-    let n = |p: &Value, k: &str| p[k].as_f64().unwrap_or(0.0).round() as i64;
-    let mut js: Vec<String> = m["players"].as_object().map(|o| o.values()
-        .map(|p| format!("{}/{}/{}/{}", n(p, "kills"), n(p, "deaths"), n(p, "assists"), n(p, "adr"))).collect()).unwrap_or_default();
-    js.sort();
-    format!("{}:{}:{}", m["map"].as_str().unwrap_or(""), m["rounds"], js.join(","))
-}
-
-/// la misma partida puede estar dos veces (demo suelta y descarga de Valve): se queda la de Valve, que trae la fecha buena
-fn sin_repetidas(ms: Vec<Value>) -> Vec<Value> {
-    let valve = |m: &Value| m["demo"].as_str().is_some_and(|d| d.starts_with("match730_"));
-    let mut vistas: std::collections::HashSet<String> = ms.iter().filter(|m| valve(m)).map(huella).collect();
-    ms.into_iter().filter(|m| valve(m) || vistas.insert(huella(m))).collect()
-}
-
 fn load_matches() -> Vec<Value> {
     let mut ms: Vec<Value> = std::fs::read_dir(data_dir().join("matches")).map(|rd| rd.flatten()
         .filter(|e| e.path().extension().map_or(false, |x| x == "json"))
@@ -736,31 +634,6 @@ fn load_matches() -> Vec<Value> {
     ms.retain(|m: &Value| m["players"].as_object().and_then(|o| o.values().next()).map_or(false, |p| p.get("utilidad").is_some()));
     ms.sort_by_key(|m| m["fecha"].as_i64().unwrap_or(0));
     sin_repetidas(ms)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn partida(demo: &str, kills: f64) -> Value {
-        json!({"demo": demo, "map": "de_cache", "rounds": 21, "players": {
-            "1": {"kills": kills, "deaths": 16.0, "assists": 2.0, "adr": 48.05}, "2": {"kills": 22.0, "deaths": 13.0, "assists": 4.0, "adr": 122.2}}})
-    }
-    fn demos(ms: Vec<Value>) -> Vec<String> {
-        sin_repetidas(ms).iter().map(|m| m["demo"].as_str().unwrap().to_string()).collect()
-    }
-
-    #[test]
-    fn se_queda_la_de_valve_en_cualquier_orden() {
-        let (v, l) = (partida("match730_1_2_3.dem", 6.0), partida("cache_18dic.dem", 6.0));
-        assert_eq!(demos(vec![v.clone(), l.clone()]), ["match730_1_2_3.dem"]);
-        assert_eq!(demos(vec![l, v]), ["match730_1_2_3.dem"]);
-    }
-
-    #[test]
-    fn dos_sueltas_iguales_cuentan_una_y_las_distintas_se_conservan() {
-        assert_eq!(demos(vec![partida("a_1.dem", 6.0), partida("b_1.dem", 6.0), partida("c_1.dem", 7.0)]), ["a_1.dem", "c_1.dem"]);
-    }
 }
 
 static ULTIMO: Mutex<String> = Mutex::new(String::new());
@@ -881,7 +754,7 @@ fn panel_html(state: &str) -> String {
     view["estado"] = json!(state);
     view["ultimo"] = json!(*ULTIMO.lock().unwrap());
     view["version"] = json!(VERSION);
-    view["descarga"] = json!(format!("{SUPA}/storage/v1/object/public/descargas/CS2Coach.exe"));
+    view["descarga"] = json!(WEB);
     view["config"] = json!({"dpi": dpi, "sens": sens, "compra": c["compra"].as_bool().unwrap_or(false), "windows": cfg!(windows), "me": c["me"].as_str().unwrap_or(""),
         "aportar": c["aportar"].as_bool().unwrap_or(true), "bienvenida": c["bienvenida"].as_bool().unwrap_or(false)});
     let data = serde_json::to_string(&view).unwrap().replace("</", "<\\/");

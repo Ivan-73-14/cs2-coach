@@ -1,0 +1,39 @@
+# Compila el motor a WebAssembly y publica la versión web en GitHub Pages.
+name: Publicar web
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.pub.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Rust con WebAssembly
+        run: |
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+          rustup default stable
+      - name: Compilar el motor
+        working-directory: web/motor
+        run: cargo build --release --locked --target wasm32-unknown-unknown
+      - name: Montar la web
+        run: python3 web/construir.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+      - id: pub
+        uses: actions/deploy-pages@v4

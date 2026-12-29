@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://akbiyzfywnhzpsbsyqpd.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>CS2 Coach: a qué nivel juegas cada cosa</title>
+<meta name="description" content="Analiza tus partidas de CS2 en el navegador, sin instalar nada: a qué nivel de Premier juegas cada cosa, qué mejorar y un mapa 2D de cada ronda.">
+<meta property="og:title" content="CS2 Coach: a qué nivel juegas cada cosa">
+<meta property="og:description" content="Analiza tus partidas de CS2 en el navegador, gratis y sin instalar nada.">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="panel.css">
+<link rel="stylesheet" href="web.css">
+</head>
+<body>
+<aside id="side"></aside>
+<main><div class="wrap" id="app"></div></main>
+<div class="tooltip" id="tt"></div>
+<div id="portada" hidden>
+  <header><img src="icon.png" alt="" width="40" height="40"><b>CS2 Coach</b><a href="app/">Aplicación</a><a href="https://github.com/Ivan-73-14/cs2-coach">Código</a></header>
+  <section class="arriba">
+    <div><h1>Descubre a qué nivel juegas cada cosa</h1>
+      <p>Abre una partida tuya de CS2 y compara tu puntería, movimiento, utilidad y juego en equipo con jugadores de todos los rangos de Premier.</p>
+      <p class="fuerte">Sin instalar nada y sin cuenta. La demo se analiza en tu navegador y no se sube a ningún sitio.</p>
+      <a class="sec" href="?ejemplo">Ver una partida de ejemplo</a></div>
+    <div id="zona"></div>
+  </section>
+  <section><h2>De dónde saco la demo</h2><div id="donde"></div></section>
+  <section><h2>Qué vas a ver</h2><div class="tres">
+    <div><h3>Tu nivel por apartados</h3><p>A qué Premier equivale cada cosa que haces, y las dos o tres que más te conviene trabajar.</p></div>
+    <div><h3>Los otros nueve</h3><p>La ficha de cualquier jugador de la partida, rivales incluidos, lista para copiar y enviar.</p></div>
+    <div><h3>El mapa de cada ronda</h3><p>Recorridos, muertes y granadas, jugador a jugador y separando las que sirvieron de las que no.</p></div></div></section>
+  <footer>No está afiliado a Valve. <a href="https://github.com/Ivan-73-14/cs2-coach/blob/main/PRIVACIDAD.md">Privacidad</a></footer>
+</div>
+<input type="file" id="archivo" accept=".dem,.bz2" multiple hidden>
+<script src="web.js"></script>
+</body>
+</html>

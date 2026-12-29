@@ -1,0 +1,26 @@
+[package]
+name = "motor"
+version = "0.1.0"
+edition = "2024"
+description = "El análisis de CS2 Coach compilado a WebAssembly, para la versión web"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+parser = { path = "../../third_party/demoparser/src/parser" }
+ahash = "0.8"
+serde_json = "1"
+bzip2 = "0.6"
+miniz_oxide = "0.8"
+lzma-rs = "0.3"
+sha2 = "0.10"
+getrandom02 = { package = "getrandom", version = "0.2", features = ["custom"] }
+getrandom03 = { package = "getrandom", version = "0.3" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

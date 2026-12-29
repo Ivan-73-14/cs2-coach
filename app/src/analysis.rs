@@ -1,6 +1,7 @@
 //! Análisis de una demo: métricas de los 10 jugadores (port de analyze.py, mismas definiciones).
 use crate::demo::{Demo, Ev};
 use crate::geometry::VisibilityMesh;
+use crate::recorridos::{self, Tramo};
 use ahash::{AHashMap, AHashSet};
 use serde_json::{json, Map, Value};
 
@@ -1018,91 +1019,41 @@ fn rondas_comunidad(s: &S, freeze: &[i32], rend: &[Ev], deaths: &[&Ev], equip: &
 }
 
 // ---------- recorridos precisos para la base común ----------
-/// Douglas-Peucker sincronizado en el tiempo: se quitan puntos mientras la posición interpolada en el mismo instante
-/// no se aleje más de `eps` unidades de la real. Devuelve los índices que se conservan.
-fn sed_dp(t: &[i64], p: &[[f64; 3]], eps: f64) -> Vec<usize> {
-    let n = p.len();
-    if n <= 2 { return (0..n).collect(); }
-    let mut keep = vec![false; n];
-    keep[0] = true; keep[n - 1] = true;
-    let mut st = vec![(0usize, n - 1)];
-    while let Some((a, b)) = st.pop() {
-        if b <= a + 1 { continue; }
-        let span = (t[b] - t[a]).max(1) as f64;
-        let (mut best, mut bi) = (0.0, 0);
-        for i in a + 1..b {
-            let f = (t[i] - t[a]) as f64 / span;
-            let d = (0..3).map(|c| { let q = p[a][c] + f * (p[b][c] - p[a][c]); (p[i][c] - q).powi(2) }).sum::<f64>().sqrt();
-            if d > best { best = d; bi = i; }
-        }
-        if best > eps { keep[bi] = true; st.push((a, bi)); st.push((bi, b)); }
-    }
-    (0..n).filter(|&i| keep[i]).collect()
-}
-
-/// Recorridos de todos los jugadores, ronda a ronda, con el instante de cada punto (muestras de 1/16 s):
-/// posición con error máximo de 8 unidades (~15 cm) y dirección de la mira con error máximo de 1° (precisión 0,1°).
-/// Formato binario "TRY2" (luego zlib), todo en varint (las diferencias en zigzag):
-///   cabecera: nº de jugadores, y para cada uno su posición en la fila de la partida (orden de SteamID, como `pack`)
-///   por tramo vivo de cada jugador en cada ronda: ronda, jugador, nº de puntos de posición,
-///     por punto Δmuestra, Δx, Δy, Δz; nº de puntos de mira, por punto Δmuestra, Δyaw·10 (sin dar la vuelta), Δpitch·10.
-pub fn trayectorias(s: &S, freeze: &[i32], players: &[u64], t_last: i32) -> Vec<u8> {
-    fn vu(o: &mut Vec<u8>, mut x: u64) { while x >= 128 { o.push((x as u8 & 127) | 128); x >>= 7; } o.push(x as u8); }
-    fn vz(o: &mut Vec<u8>, x: i64) { vu(o, ((x << 1) ^ (x >> 63)) as u64); }
-    let mut o = b"TRY2".to_vec();
-    let n_n = s.n;
+/// Recorridos de todos los jugadores, ronda a ronda (muestras de 1/16 s), en el formato de `recorridos.rs`.
+/// Los jugadores van con su posición en la fila de la partida (orden de SteamID, como `pack`).
+fn trayectorias(s: &S, freeze: &[i32], players: &[u64], t_last: i32) -> Vec<u8> {
     let mut orden: Vec<String> = players.iter().filter(|&&x| x != 0).map(|x| x.to_string()).collect();
     orden.sort();
-    vu(&mut o, n_n as u64);
-    for &sid in players { vu(&mut o, if sid == 0 { 255 } else { orden.iter().position(|x| *x == sid.to_string()).unwrap_or(255) as u64 }); }
+    let pos: Vec<u32> = players.iter().map(|sid| orden.iter().position(|x| *x == sid.to_string()).unwrap_or(255) as u32).collect();
+    let mut out: Vec<Tramo> = vec![];
     for (ri, &f) in freeze.iter().enumerate() {
         let end = freeze.get(ri + 1).copied().unwrap_or(t_last);
-        for p in 0..n_n {
+        for p in 0..s.n {
             if players[p] == 0 { continue; }
-            let (mut ts, mut ps, mut vs): (Vec<i64>, Vec<[f64; 3]>, Vec<[f64; 3]>) = (vec![], vec![], vec![]);
-            let mut emit = |ts: &mut Vec<i64>, ps: &mut Vec<[f64; 3]>, vs: &mut Vec<[f64; 3]>| {
-                if ps.len() >= 2 {
-                    let k = sed_dp(ts, ps, 4.0);
-                    vu(&mut o, ri as u64 + 1); vu(&mut o, p as u64); vu(&mut o, k.len() as u64);
-                    let (mut pt, mut px, mut py, mut pz) = (0i64, 0i64, 0i64, 0i64);
-                    for &i in &k {
-                        let (t, x, y, z) = (ts[i], ps[i][0].round() as i64, ps[i][1].round() as i64, ps[i][2].round() as i64);
-                        vz(&mut o, t - pt); vz(&mut o, x - px); vz(&mut o, y - py); vz(&mut o, z - pz);
-                        (pt, px, py, pz) = (t, x, y, z);
-                    }
-                    // mira: yaw sin saltos de 360 → 0 para que la simplificación vea giros reales
-                    let mut un = vs.clone();
-                    for i in 1..un.len() {
-                        let mut d = un[i][0] - un[i - 1][0];
-                        while d > 180.0 { d -= 360.0; }
-                        while d < -180.0 { d += 360.0; }
-                        un[i][0] = un[i - 1][0] + d;
-                    }
-                    let kv = sed_dp(ts, &un, 1.0);
-                    vu(&mut o, kv.len() as u64);
-                    let (mut pt, mut pyw, mut ppt) = (0i64, 0i64, 0i64);
-                    for &i in &kv {
-                        let (t, yw, pi) = (ts[i], (un[i][0] * 10.0).round() as i64, (un[i][1] * 10.0).round() as i64);
-                        vz(&mut o, t - pt); vz(&mut o, yw - pyw); vz(&mut o, pi - ppt);
-                        (pt, pyw, ppt) = (t, yw, pi);
-                    }
-                }
-                ts.clear(); ps.clear(); vs.clear();
-            };
+            let nuevo = || Tramo { ronda: ri as u32 + 1, jugador: p as u32, ..Default::default() };
+            let mut tr = nuevo();
+            let mut cerrar = |tr: &mut Tramo| { let t = std::mem::replace(tr, nuevo()); if t.t.len() >= 2 { out.push(t); } };
             for t in s.ns(f)..s.ns(end) {
                 let k = s.i(t, p);
                 if s.alive[k] && !s.x[k].is_nan() {
                     // salto imposible (reaparición): se corta el tramo
-                    if ps.last().is_some_and(|q| (q[0] - s.x[k]).hypot(q[1] - s.y[k]) > 400.0) { emit(&mut ts, &mut ps, &mut vs); }
-                    ts.push((s.ticks[t] / STEP) as i64);
-                    ps.push([s.x[k], s.y[k], s.z[k]]);
-                    vs.push([s.yaw[k], s.pitch[k], 0.0]);
-                } else if !ps.is_empty() { emit(&mut ts, &mut ps, &mut vs); }
+                    if tr.pos.last().is_some_and(|q| (q[0] - s.x[k]).hypot(q[1] - s.y[k]) > 400.0) { cerrar(&mut tr); }
+                    tr.t.push((s.ticks[t] / STEP) as i64);
+                    tr.pos.push([s.x[k], s.y[k], s.z[k]]);
+                    tr.mira.push([s.yaw[k], s.pitch[k], 0.0]);
+                } else { cerrar(&mut tr); }
             }
-            emit(&mut ts, &mut ps, &mut vs);
+            cerrar(&mut tr);
         }
     }
-    miniz_oxide::deflate::compress_to_vec_zlib(&o, 9)
+    if std::env::var("CS2COACH_MEDIR").is_ok() {
+        for (pos_e, mira, q_pos, q_mira) in [(4.0, 1.0, 1, 1), (4.0, 1.0, 2, 5), (8.0, 2.0, 4, 10), (8.0, 3.0, 4, 15), (12.0, 3.0, 6, 15), (16.0, 3.0, 8, 15),
+            (16.0, 4.0, 8, 20), (16.0, 5.0, 8, 25), (24.0, 5.0, 12, 25), (32.0, 8.0, 16, 40), (48.0, 10.0, 24, 50)] {
+            let (n, e, v) = recorridos::medir(&pos, &out, recorridos::Tol { pos: pos_e, mira, q_pos, q_mira });
+            eprintln!("{pos_e:>4}u {mira:>4}° | {:>6.1} KB | pos media {:.1} p95 {:.1} máx {:.1} | mira media {:.2} p95 {:.2} máx {:.2}", n as f64 / 1024.0, e[0], e[1], e[2], v[0], v[1], v[2]);
+        }
+    }
+    recorridos::codificar(&pos, &out, recorridos::POR_DEFECTO)
 }
 
 // ---------- lectura táctica: por qué se pierden las rondas y tendencias de cada equipo ----------
