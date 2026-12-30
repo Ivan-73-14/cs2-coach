@@ -31,7 +31,10 @@ for k, name, up, *_ in coach.METRICS:
 # ---- rendimiento frente a la sala (para "Jugaste como") ----
 # I = media del ADR y del ln(K/D) tipificados dentro de la partida; ln(Premier/sala) ≈ γ·I.
 # La regresión directa encoge γ (predice el Premier real) y la inversa lo exagera (mide solo rendimiento):
-# se usa su media geométrica. La app mezcla a partes iguales técnica (ridge) y rendimiento.
+# se usa su media geométrica. La app mezcla técnica (ridge) y rendimiento con PESO_TECNICA.
+# Era 0.5 hasta el 2026-12-30: la técnica sale encogida hacia la media (~4200) y hundía las salas altas (-38 % en una de
+# 20k, -19 % en las de 5-9k) e inflaba las de menos de 3k (+25 %). Con 0.1 el sesgo queda en ±5 % (dejando fuera cada partida).
+PESO_TECNICA = 0.1
 _X, _Y = [], []
 for m in com:
     js = [j for j in m["jugadores"] if j.get("adr") is not None and j.get("kills") is not None]
@@ -46,7 +49,7 @@ for m in com:
             _X.append(float(i)); _Y.append(float(np.log(j["premier"]) - L))
 if len(_X) >= 50 and np.corrcoef(_X, _Y)[0, 1] > 0.1:
     g_dir = float(np.polyfit(_X, _Y, 1)[0]); g_inv = 1 / float(np.polyfit(_Y, _X, 1)[0])
-    cal["rendimiento"] = {"gamma": round(math.sqrt(g_dir * g_inv), 3), "peso_tecnica": 0.5, "n": len(_X),
+    cal["rendimiento"] = {"gamma": round(math.sqrt(g_dir * g_inv), 3), "peso_tecnica": PESO_TECNICA, "n": len(_X),
                           "r": round(float(np.corrcoef(_X, _Y)[0, 1]), 3)}
     print(f"rendimiento en la sala: γ = {cal['rendimiento']['gamma']} (r = {cal['rendimiento']['r']}, n = {len(_X)})")
 # ---- profesionales (pros.py): el techo de la escala ----

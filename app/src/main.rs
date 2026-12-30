@@ -905,7 +905,8 @@ fn install() -> bool {
     let dest = data_dir().join("CS2Coach.exe");
     let same = std::fs::canonicalize(&exe).ok() == std::fs::canonicalize(&dest).ok();
     if !same {
-        let distinto = std::fs::metadata(&dest).map(|m| m.len() != std::fs::metadata(&exe).map(|x| x.len()).unwrap_or(0)).unwrap_or(true);
+        // por contenido y no por tamaño: dos versiones pueden medir lo mismo y la instalada puede estar rota
+        let distinto = std::fs::read(&dest).ok() != std::fs::read(&exe).ok();
         // no pisar una versión instalada más nueva (p. ej. ya actualizada sola) con un .exe viejo descargado
         let instalada = cmd(&dest.to_string_lossy()).arg("--version").output().ok()
             .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
@@ -935,8 +936,11 @@ fn install() -> bool {
         }
     }
     if !same {
-        let _ = cmd(&dest.to_string_lossy()).spawn();
-        return true;
+        match cmd(&dest.to_string_lossy()).spawn() {
+            Ok(_) => return true,
+            // si Windows no deja abrir la copia instalada, seguir desde esta en vez de cerrarse sin decir nada
+            Err(e) => log(&format!("no se pudo abrir la copia instalada: {e}")),
+        }
     }
     false
 }

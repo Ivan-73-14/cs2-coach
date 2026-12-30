@@ -14,6 +14,10 @@ permissions:
   id-token: write
   attestations: write
 
+env:
+  # Versión fija: con Rust 1.101.0 y el enlazador de MinGW de Ubuntu 24.04 el .exe se cierra nada más abrirse (v1.4.1).
+  RUST: "1.100.1"
+
 jobs:
   compilar:
     runs-on: ubuntu-24.04
@@ -29,8 +33,8 @@ jobs:
       - name: Rust + MinGW
         run: |
           sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
-          rustup toolchain install stable --profile minimal --target x86_64-pc-windows-gnu
-          rustup default stable
+          rustup toolchain install "$RUST" --profile minimal --target x86_64-pc-windows-gnu
+          rustup default "$RUST"
 
       - name: Compilar Linux
         working-directory: app
@@ -80,8 +84,44 @@ jobs:
             dist/CS2Coach.exe
             dist/cs2coach-linux
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: version
+          path: dist
+
+  # Nada se publica si el .exe no arranca y enseña el panel en un Windows de verdad.
+  probar-windows:
+    needs: compilar
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: version
+          path: dist
+      - name: Arrancar el .exe y abrir el panel
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/CS2Coach.exe -ArgumentList '--version' -PassThru -Wait -RedirectStandardOutput version.txt
+          if ($p.ExitCode -ne 0) { throw "El .exe se cierra al arrancar (código $($p.ExitCode))" }
+          Get-Content version.txt
+          Start-Process dist/CS2Coach.exe
+          foreach ($i in 1..30) {
+            Start-Sleep 2
+            try { $r = Invoke-WebRequest http://127.0.0.1:47613/ -TimeoutSec 5; if ($r.StatusCode -eq 200) { 'Panel correcto'; exit 0 } } catch {}
+          }
+          throw 'El panel no responde'
+
+  publicar:
+    needs: [compilar, probar-windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: version
+          path: dist
       - name: Publicar en GitHub Releases
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
