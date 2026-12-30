@@ -50,7 +50,7 @@ jobs:
         shell: pwsh
         run: ./tienda/empaquetar.ps1 -Exe exe/cs2coach.exe -Salida CS2Coach.msix -Nombre $env:NOMBRE -Editor $env:EDITOR -EditorVisible $env:EDITOR_VISIBLE -Titulo $env:TITULO
       - name: Instalar y probar
-        shell: pwsh
+        shell: powershell
         run: ./tienda/probar.ps1 -Paquete CS2Coach.msix -Editor $env:EDITOR
       - uses: actions/upload-artifact@v4
         with:

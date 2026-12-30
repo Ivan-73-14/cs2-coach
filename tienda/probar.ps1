@@ -1,3 +1,4 @@
+﻿# Para Windows PowerShell 5.1 (con BOM por los acentos).
 # Firma una copia del paquete con un certificado de prueba, la instala y comprueba que funciona como lo hará desde la Store.
 param([string]$Paquete, [string]$Editor)
 $ErrorActionPreference = 'Stop'
@@ -14,7 +15,6 @@ if ($LASTEXITCODE) { throw 'signtool ha fallado' }
 New-Item -ItemType Directory "$env:LOCALAPPDATA/CS2Coach/matches" -Force | Out-Null
 '{"dpi": 777}' | Set-Content "$env:LOCALAPPDATA/CS2Coach/config.json"
 
-Import-Module Appx -UseWindowsPowerShell -WarningAction SilentlyContinue
 Add-AppxPackage $copia
 $p = Get-AppxPackage | Where-Object Publisher -eq $Editor
 "Instalado: $($p.PackageFullName)"
@@ -22,7 +22,7 @@ $datos = "$env:LOCALAPPDATA/Packages/$($p.PackageFamilyName)/LocalState"
 
 function Panel {
   foreach ($i in 1..20) {
-    try { $r = Invoke-WebRequest http://127.0.0.1:47613/ -TimeoutSec 5; if ($r.StatusCode -eq 200) { return $r.Content } } catch {}
+    try { $r = Invoke-WebRequest http://127.0.0.1:47613/ -TimeoutSec 5 -UseBasicParsing; if ($r.StatusCode -eq 200) { return $r.Content } } catch {}
     Start-Sleep 2
   }
   throw 'El panel no responde'
@@ -32,9 +32,9 @@ $html = Panel
 if ($html -notmatch '"tienda":true') { throw 'No es la variante de la Store' }
 if ($html -notmatch '"dpi":777') { throw 'No se han traído los ajustes anteriores' }
 'Panel correcto y ajustes anteriores conservados'
-foreach ($i in 1..30) { if ((Get-Content "$datos/registro.txt" -Raw -ErrorAction Ignore) -match 'boiler-writter') { break }; Start-Sleep 2 }
+foreach ($i in 1..30) { if ((Get-Content "$datos/registro.txt" -Raw -Encoding UTF8 -ErrorAction Ignore) -match 'boiler-writter') { break }; Start-Sleep 2 }
 Get-ChildItem $datos -Recurse | Select-Object -Expand FullName
-$reg = Get-Content "$datos/registro.txt" -Raw; $reg
+$reg = Get-Content "$datos/registro.txt" -Raw -Encoding UTF8; $reg
 # sin Steam termina con un código de error: eso ya demuestra que Windows lo ha ejecutado y ha encontrado su DLL
 if ($reg -notmatch 'terminó con Some\((-?\d+)\)') { throw 'boiler-writter no se ha ejecutado' }
 if ([int]$Matches[1] -lt 0) { throw "boiler-writter no arranca (código $($Matches[1]))" }
