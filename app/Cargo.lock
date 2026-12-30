@@ -176,7 +176,7 @@ dependencies = [
 
 [[package]]
 name = "cs2coach"
-version = "1.4.2"
+version = "1.4.3"
 dependencies = [
  "ahash",
  "bzip2",

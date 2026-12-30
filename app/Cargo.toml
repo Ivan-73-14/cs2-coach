@@ -1,8 +1,12 @@
 [package]
 name = "cs2coach"
-version = "1.4.2"
+version = "1.4.3"
 edition = "2024"
 description = "CS2 Coach — entrenador local de Counter-Strike 2"
+
+[features]
+# Paquete MSIX de Microsoft Store: la Store instala, actualiza y desinstala (ver tienda/)
+tienda = []
 
 [dependencies]
 parser = { path = "../third_party/demoparser/src/parser" }
@@ -22,4 +26,4 @@ strip = true
 panic = "abort"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader", "Win32_UI_Input_KeyboardAndMouse"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader", "Win32_UI_Input_KeyboardAndMouse", "Win32_Storage_Packaging_Appx"] }

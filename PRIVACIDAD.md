@@ -37,4 +37,6 @@ En la aplicación y en la web, Ajustes → **Aportar a la base común** (apagado
 
 ## Desinstalar
 
-Ajustes → **Desinstalar**. Borra el programa, sus datos, el acceso del menú Inicio y el arranque con Windows.
+Versión descargada de la web: Ajustes → **Desinstalar**. Borra el programa, sus datos, el acceso del menú Inicio y el arranque con Windows.
+
+Versión de Microsoft Store: Configuración de Windows → Aplicaciones → Aplicaciones instaladas → CS2 Coach. Windows borra el programa y sus datos. Si usas la recomendación de compra, apágala antes en Ajustes para quitar también su archivo de la carpeta de CS2.

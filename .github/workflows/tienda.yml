@@ -1,0 +1,58 @@
+# Prepara el paquete de Microsoft Store (MSIX) y lo prueba instalándolo en Windows. No lo envía a la Store.
+# Identidad: variables STORE_NOMBRE, STORE_EDITOR y STORE_EDITOR_VISIBLE del repositorio (Partner Center → Product identity).
+name: Paquete Microsoft Store
+
+on:
+  push:
+    branches: [tienda]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUST: "1.100.1"   # la misma que release.yml
+
+jobs:
+  compilar:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Rust + MinGW
+        run: |
+          sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+          rustup toolchain install "$RUST" --profile minimal --target x86_64-pc-windows-gnu
+          rustup default "$RUST"
+      - name: Compilar
+        working-directory: app
+        run: cargo build --release --locked --features tienda --target x86_64-pc-windows-gnu
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exe-tienda
+          path: app/target/x86_64-pc-windows-gnu/release/cs2coach.exe
+
+  paquete:
+    needs: compilar
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      NOMBRE: ${{ vars.STORE_NOMBRE || 'CS2Coach.Prueba' }}
+      EDITOR: ${{ vars.STORE_EDITOR || 'CN=CS2Coach-Prueba' }}
+      EDITOR_VISIBLE: ${{ vars.STORE_EDITOR_VISIBLE || 'Prueba' }}
+      TITULO: ${{ vars.STORE_TITULO || 'CS2 Coach' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: exe-tienda
+          path: exe
+      - name: Empaquetar
+        shell: pwsh
+        run: ./tienda/empaquetar.ps1 -Exe exe/cs2coach.exe -Salida CS2Coach.msix -Nombre $env:NOMBRE -Editor $env:EDITOR -EditorVisible $env:EDITOR_VISIBLE -Titulo $env:TITULO
+      - name: Instalar y probar
+        shell: powershell
+        run: ./tienda/probar.ps1 -Paquete CS2Coach.msix -Editor $env:EDITOR
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ vars.STORE_NOMBRE && 'CS2Coach-msix' || 'CS2Coach-msix-PRUEBA' }}
+          path: CS2Coach.msix

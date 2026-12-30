@@ -470,7 +470,20 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
 
     let (mut errs, mut verr, mut fuera) = (vec![vec![]; n_n], vec![vec![]; n_n], vec![0.0; n_n]);
     // limpieza de ángulos: al avanzar, ¿el enemigo que te pilla estaba dentro de tu ángulo de visión?
+    // Solo cuentan los que te tocaba limpiar a ti. Fuera quedan:
+    //  · compañero: en los 8 s anteriores un compañero vivo pasó por ese sitio, o lo tuvo a la vista y mirando hacia allí
+    //  · recién llegado: el rival no estaba ahí un segundo antes (se ha movido más de 150 u): mirar esa esquina no habría servido
     let (mut av_n, mut av_mal) = (vec![0.0; n_n], vec![0.0; n_n]);
+    let (mut av_comp, mut av_lleg) = (vec![0.0; n_n], vec![0.0; n_n]);
+    let limpio_companero = |t: usize, v: usize, sitio: [f64; 3]| (0..n_n).any(|c| c != v && !ne(s.team(t, c), s.team(t, v))
+        && (t.saturating_sub(8 * SPS)..t).step_by(SPS / 4).any(|u| {
+            if !s.alive(u, c) || s.rnd[u] != s.rnd[t] { return false; }
+            let o = s.eye(u, c);
+            let d = dist(o, sitio);
+            if d < 200.0 { return true; }
+            if d > 2000.0 || ang_diff(s.yaw[u * n_n + c], view_to(o, sitio).0).abs() > 40.0 { return false; }
+            mesh.as_ref().map_or(false, |m| m.is_visible([o[0] as f32, o[1] as f32, o[2] as f32], [sitio[0] as f32, sitio[1] as f32, sitio[2] as f32]))
+        }));
     let mut last_vis: AHashMap<(u8, u8), usize> = AHashMap::default();
     let mut episodes: AHashMap<(usize, usize), Vec<usize>> = AHashMap::default();
     let mut last_v: AHashMap<(u8, u8), usize> = AHashMap::default();
@@ -491,7 +504,14 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
             let k = t * n_n + v;
             let ey = ang_diff(s.yaw[k], yw);
             let ep = s.pitch[k] - pw;
-            if s.speed[k] > 100.0 {
+            let antes = t.saturating_sub(SPS);
+            if s.speed[k] <= 100.0 {
+                // parado no estás avanzando: no hay ángulo que limpiar
+            } else if s.rnd[antes] != s.rnd[t] || dist(s.eye(antes, q), ds) > 150.0 {
+                av_lleg[v] += 1.0;
+            } else if limpio_companero(t, v, ds) {
+                av_comp[v] += 1.0;
+            } else {
                 av_n[v] += 1.0;
                 if ey.abs() > 45.0 {
                     av_mal[v] += 1.0;
@@ -513,6 +533,8 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
         set!(i, "cp_vertical_mediana", median(&verr[i]));
         set!(i, "aparece_fuera_pct", if fuera[i] + n > 0.0 { fuera[i] / (fuera[i] + n) * 100.0 } else { 0.0 });
         set!(i, "angulos_n", av_n[i]);
+        set!(i, "angulos_companero", av_comp[i]);
+        set!(i, "angulos_recien_llegado", av_lleg[i]);
         set!(i, "angulos_pct", if av_n[i] > 0.0 { av_mal[i] / av_n[i] * 100.0 } else { 0.0 });
     }
 
@@ -590,6 +612,78 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
         if let Some(t0) = episodes.get(&(ia, iv)).and_then(|st| st.iter().filter(|&&t| t + win >= td && t <= td).last().copied()) {
             if s.yaw_off(t0, ia, iv) > 60.0 { add!(ia, "giro_ok", 1.0); }
         }
+    }
+
+    // ---------- 4b.2. Aim a matar y disparos innecesarios ----------
+    // Cada bala, tras quitar las de después de acabar la ronda, es una de tres:
+    //  · a matar: hay un rival visible (ni pared ni humo) y la mira está sobre él o casi. Solo estas cuentan para el aim.
+    //  · con motivo: impacta, o en los últimos 3 s tu equipo ha visto, u oído disparar o correr, a un rival en esa dirección.
+    //  · sin motivo: nada de lo anterior. Se perdonan las 3 primeras de cada tanda (prefire, comprobar una esquina).
+    let rend_t: Vec<i32> = { let mut v: Vec<i32> = e("round_end").iter().map(|r| r.tick).collect(); v.sort(); v };
+    let acabada = |tick: i32| match freeze.iter().rev().find(|&&f| f <= tick) {
+        None => true,
+        Some(&f) => { let j = ss(&rend_t, f); j < rend_t.len() && rend_t[j] <= tick }
+    };
+    // grados entre la mira de i (muestra t) y un punto
+    let desvio = |t: usize, i: usize, d: [f64; 3]| {
+        let (yw, pw) = view_to(s.eye(t, i), d);
+        ang_diff(s.yaw[t * n_n + i], yw).hypot(s.pitch[t * n_n + i] - pw)
+    };
+    for i in 0..n_n {
+        let ht: Vec<i32> = { let mut v: Vec<i32> = hurt_w.get(&players[i]).map(|h| h.iter().filter(|x| !NADE_DMG.contains(&x.1.as_str())).map(|x| x.0).collect()).unwrap_or_default(); v.sort(); v };
+        let (mut aim_n, mut aim_hit, mut mal, mut mal_humo, mut fin, mut total) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        let (mut prev, mut tanda, mut avisada) = (i32::MIN / 2, 0, false);
+        for (tick, _) in gun_fires.get(&players[i]).map(|v| v.as_slice()).unwrap_or(&[]) {
+            let (tick, t) = (*tick, s.ns(*tick));
+            total += 1.0;
+            if acabada(tick) { fin += 1.0; continue; }
+            if tick - prev > TICKRATE { tanda = 0; avisada = false; }
+            prev = tick;
+            let (lo, hi) = (ss(&ht, tick), ss(&ht, tick + 3));
+            let hit = hi > lo;
+            let rivales: Vec<usize> = (0..n_n).filter(|&q| q != i && s.alive(t, q) && ne(s.team(t, q), s.team(t, i))).collect();
+            // margen: 6°, y más de cerca, donde un cuerpo ocupa mucho más ángulo
+            let a_matar = rivales.iter().any(|&q| {
+                let d = s.eye(t, q);
+                visible(t, i, q) && desvio(t, i, d) < (80.0f64).atan2(dist(s.eye(t, i), d)).to_degrees().max(6.0)
+            });
+            if a_matar { aim_n += 1.0; if hit { aim_hit += 1.0; } }
+            let desde = t.saturating_sub(3 * SPS);
+            let motivo = hit || a_matar || (0..n_n).any(|q| {
+                if q == i || !ne(s.team(t, q), s.team(t, i)) { return false; }
+                // visto por ti o por un compañero hace poco, hacia donde disparas
+                if (desde..=t).any(|u| s.alive(u, q) && desvio(t, i, s.eye(u, q)) < 15.0
+                    && (visible(u, i, q) || s.spotted[u * n_n + q].iter().any(|p| idx.get(p).map_or(false, |&c| !ne(s.team(u, c), s.team(t, i)))))) { return true; }
+                // oído: ha disparado (a menos de 2500 u) o corrido cerca, hacia donde disparas
+                let oido = |v: &[(i32, u64)], vt: &[i32], lejos: f64| {
+                    let (lo, hi) = (ss(vt, tick - 3 * TICKRATE), ss(vt, tick));
+                    v[lo..hi].iter().any(|x| x.1 == players[q] && { let u = s.ns(x.0); let d = s.eye(u, q); dist(s.eye(t, i), d) < lejos && desvio(t, i, d) < 20.0 })
+                };
+                oido(&shots, &shot_t, 2500.0) || oido(&fs, &fs_t, HEAR_DIST)
+            });
+            if motivo { continue; }
+            tanda += 1;
+            if tanda <= 3 { continue; }
+            mal += 1.0;
+            // ¿a un humo? la línea de tiro pasa por uno activo
+            let k = t * n_n + i;
+            let (y, p) = (s.yaw[k].to_radians(), s.pitch[k].to_radians());
+            let o = s.eye(t, i);
+            let f = [o[0] + 3000.0 * p.cos() * y.cos(), o[1] + 3000.0 * p.cos() * y.sin(), o[2] - 3000.0 * p.sin()];
+            let humo = smokes.iter().any(|(t0, t1, c)| *t0 <= tick && tick <= *t1 && seg_point_dist(o, f, *c) < 140.0);
+            if humo { mal_humo += 1.0; }
+            if Some(i) == im && !avisada && tanda >= 6 {
+                avisada = true;
+                exm("disparos_innecesarios_ronda", format!("{} · {}: {} sin ninguna pista de que haya un rival ahí", when(tick), pl(t, i), if humo { "disparas varias balas a un humo" } else { "disparas varias balas seguidas" }));
+            }
+        }
+        set!(i, "aim_n", aim_n);
+        set!(i, "aim_pct", if aim_n > 0.0 { aim_hit / aim_n * 100.0 } else { 0.0 });
+        set!(i, "disparos_innecesarios", mal);
+        set!(i, "disparos_innecesarios_humo", mal_humo);
+        set!(i, "disparos_innecesarios_ronda", mal / n_rounds);
+        set!(i, "disparos_fin_ronda", fin);
+        set!(i, "balas", total);
     }
 
     // ---------- 4b'. Duelos cara a cara ----------
@@ -929,7 +1023,8 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
         "ttd_ms", "ttd_n", "giro_tarde", "giro_ok", "pasos_malos", "pasos_cerca_enemigo", "shift_innecesario_ronda",
         "utilidad_valor_ronda", "utilidad_tiradas_ronda", "utilidad_perdida_ronda", "kpr", "dpr", "info_ocasiones", "info_ignorada",
         "disparos", "muertes_tradeadas", "trades_hechos", "cp_n", "reaccion_ms", "reaccion_n", "precision_pct", "precision_n",
-        "primer_disparo_pct", "primer_disparo_n", "recoil_pct", "recoil_n", "angulos_pct", "angulos_n", "duelos_n", "duelos_pct"];
+        "primer_disparo_pct", "primer_disparo_n", "recoil_pct", "recoil_n", "angulos_pct", "angulos_n", "duelos_n", "duelos_pct",
+        "aim_pct", "aim_n", "disparos_innecesarios", "disparos_innecesarios_humo", "disparos_innecesarios_ronda", "disparos_fin_ronda", "balas", "angulos_companero", "angulos_recien_llegado"];
     let r2 = |x: f64| (x * 100.0).round() / 100.0;
     let mut plo = Map::new();
     for (i, sid) in players.iter().enumerate() {
@@ -946,8 +1041,8 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
         for k in KEEP { o.insert(k.to_string(), json!(r2(get!(i, *k)))); }
         if sin_malla {
             // métricas que dependen de saber quién ve a quién: fuera (ni medias ni base común)
-            for k in ["cp_mediana", "cp_buena_pct", "aparece_fuera_pct", "cp_vertical_mediana", "reaccion_ms", "ttd_ms", "angulos_pct", "duelos_pct"] { o.insert(k.into(), Value::Null); }
-            for k in ["cp_n", "reaccion_n", "ttd_n", "angulos_n", "giro_tarde", "giro_ok", "duelos_n"] { o.insert(k.into(), json!(0.0)); }
+            for k in ["cp_mediana", "cp_buena_pct", "aparece_fuera_pct", "cp_vertical_mediana", "reaccion_ms", "ttd_ms", "angulos_pct", "duelos_pct", "aim_pct", "disparos_innecesarios_ronda"] { o.insert(k.into(), Value::Null); }
+            for k in ["cp_n", "reaccion_n", "ttd_n", "angulos_n", "giro_tarde", "giro_ok", "duelos_n", "aim_n"] { o.insert(k.into(), json!(0.0)); }
         }
         // distancia mediana de tus duelos (kills y muertes) por lado, en unidades: para elegir arma
         for (side, key) in [(2usize, "duelo_t"), (3usize, "duelo_ct")] {
