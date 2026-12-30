@@ -581,9 +581,9 @@ function ajustes() {
       <input type="checkbox" id="aportar" ${c.aportar !== false ? "checked" : ""}></label>
     <label><div>Ver la bienvenida otra vez<small>Qué hace el programa y cómo usarlo.</small></div>
       <button id="bienv" style="background:var(--surface-2);border:1px solid var(--border);color:var(--text-primary);border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit">Ver</button></label>
-    <label><div>Desinstalar CS2 Coach<small>${c.windows ? "Borra el programa, tus partidas guardadas, el acceso del menú Inicio y el arranque con Windows." : "En Linux: quita el servicio de inicio (systemctl --user disable --now cs2-coach) y borra ~/.local/bin/cs2coach y ~/.local/share/cs2-coach."}</small></div>
-      ${c.windows ? `<button id="desinst" style="background:transparent;border:1px solid var(--critical);color:var(--critical);border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit">Desinstalar</button>` : ""}</label>
-    <p style="color:var(--text-muted);font-size:12.5px;margin-top:18px">Las partidas se descargan y analizan solas cuando cierras CS2.<br>Calibración actual: ${V.n_calibracion || 0} jugadores.<br>Versión ${V.version || ""} · se actualiza sola · código abierto.</p></div>`;
+    <label><div>Desinstalar CS2 Coach<small>${c.tienda ? "Primero apaga la recomendación de compra, si la usas. Después, en Windows: Configuración → Aplicaciones → Aplicaciones instaladas → CS2 Coach. Se borran también tus partidas guardadas. El arranque con Windows se cambia en Configuración → Aplicaciones → Inicio." : c.windows ? "Borra el programa, tus partidas guardadas, el acceso del menú Inicio y el arranque con Windows." : "En Linux: quita el servicio de inicio (systemctl --user disable --now cs2-coach) y borra ~/.local/bin/cs2coach y ~/.local/share/cs2-coach."}</small></div>
+      ${c.windows && !c.tienda ? `<button id="desinst" style="background:transparent;border:1px solid var(--critical);color:var(--critical);border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit">Desinstalar</button>` : ""}</label>
+    <p style="color:var(--text-muted);font-size:12.5px;margin-top:18px">Las partidas se descargan y analizan solas cuando cierras CS2.<br>Calibración actual: ${V.n_calibracion || 0} jugadores.<br>Versión ${V.version || ""} · ${c.tienda ? "la actualiza Microsoft Store" : "se actualiza sola"} · código abierto.</p></div>`;
 }
 
 function bienvenida() {
@@ -597,7 +597,7 @@ function bienvenida() {
     ${paso(3, "Mira tu ficha", "Ábrelo desde el menú Inicio («CS2 Coach»). Verás a qué nivel de Premier juegas cada cosa, qué mejorar y tu evolución.")}
     <div class="h2" style="margin-top:22px">Opciones (se pueden cambiar cuando quieras en Ajustes)</div>
     ${op("bv-compra", c.compra, "Recomendación de compra durante la partida", "Al abrir el menú de compra te dice eco, force o compra completa y qué comprar. Usa la vía oficial de Valve (Game State Integration): no toca el juego ni da VAC." + (c.windows ? " Juega en «Ventana a pantalla completa» y reinicia CS2 una vez." : " Reinicia CS2 una vez."))}
-    <div class="sub" style="margin:14px 0 18px">¿Es seguro? El código es abierto y cada versión la compila GitHub desde ese código. No lee la memoria del juego ni se inyecta en él: analiza las demos que Valve guarda de cada partida. Se desinstala desde Ajustes.</div>
+    <div class="sub" style="margin:14px 0 18px">¿Es seguro? El código es abierto y cada versión la compila GitHub desde ese código. No lee la memoria del juego ni se inyecta en él: analiza las demos que Valve guarda de cada partida. Se desinstala desde ${c.tienda ? "la Configuración de Windows" : "Ajustes"}.</div>
     <div class="comparte"><h2>¿Quieres compartir los datos de tus partidas?</h2>
       <p>CS2 Coach es gratis y sabe a qué nivel juega cada uno gracias a las partidas que aporta la gente. Hasta que respondas no se envía nada, y si dices que no, funciona igual.</p>
       <div class="dos"><div><b>Se envía</b><ul><li>Estadísticas de los 10 jugadores y su Premier</li><li>Compras y resultado de cada ronda</li><li>Recorridos por el mapa</li><li>Un código por jugador que no dice quién es</li></ul></div>

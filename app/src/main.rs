@@ -268,10 +268,46 @@ fn boiler_listo(dir: &std::path::Path) -> bool {
     dir.join(BOILER_EXE).exists()
 }
 
+// ---------------- Microsoft Store ----------------
+const TIENDA: bool = cfg!(feature = "tienda");
+
+/// Carpeta de datos propia del paquete. Se usa la ruta real: Windows redirige %LOCALAPPDATA%\CS2Coach a una copia
+/// privada que el Explorador no ve (y "abrir carpeta de demos" no funcionaría).
+#[cfg(all(windows, feature = "tienda"))]
+fn datos_paquete() -> Option<PathBuf> {
+    use windows_sys::Win32::Storage::Packaging::Appx::GetCurrentPackageFamilyName;
+    let mut n = 256u32;
+    let mut b = [0u16; 256];
+    if unsafe { GetCurrentPackageFamilyName(&mut n, b.as_mut_ptr()) } != 0 || n == 0 { return None; }
+    let familia = String::from_utf16_lossy(&b[..n as usize - 1]);
+    Some(PathBuf::from(std::env::var("LOCALAPPDATA").ok()?).join("Packages").join(familia).join("LocalState"))
+}
+#[cfg(all(windows, not(feature = "tienda")))]
+fn datos_paquete() -> Option<PathBuf> { None }
+
+/// La primera vez, trae el historial y los ajustes de la versión descargada de la web, si la había.
+#[cfg(all(windows, feature = "tienda"))]
+fn traer_datos_anteriores() {
+    let dir = data_dir();
+    let marca = dir.join("traido.txt");
+    if marca.exists() { return; }
+    if let Ok(l) = std::env::var("LOCALAPPDATA") {
+        let vieja = PathBuf::from(l).join("CS2Coach");
+        for f in ["config.json", "subidas.json"] {
+            if !dir.join(f).exists() { let _ = std::fs::copy(vieja.join(f), dir.join(f)); }
+        }
+        for e in std::fs::read_dir(vieja.join("matches")).into_iter().flatten().flatten() {
+            let d = dir.join("matches").join(e.file_name());
+            if !d.exists() { let _ = std::fs::copy(e.path(), d); }
+        }
+    }
+    let _ = std::fs::write(marca, VERSION);
+}
+
 // ---------------- utilidades del sistema ----------------
 fn data_dir() -> PathBuf {
     #[cfg(windows)]
-    let d = PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or_else(|_| ".".into())).join("CS2Coach");
+    let d = datos_paquete().unwrap_or_else(|| PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or_else(|_| ".".into())).join("CS2Coach"));
     #[cfg(not(windows))]
     let d = PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into())).join(".local/share/cs2-coach");
     let _ = std::fs::create_dir_all(d.join("matches"));
@@ -416,6 +452,7 @@ fn ver_num(v: &str) -> Vec<u64> { v.split('.').map(|x| x.parse().unwrap_or(0)).c
 
 /// si en la nube hay una versión más nueva, la descarga, comprueba su huella y se sustituye a sí mismo
 fn check_update() {
+    if TIENDA { return; } // de actualizar se encarga la Store
     let url = format!("{SUPA}/rest/v1/recursos?select=version&nombre=eq.{APP_RECURSO}");
     let Some(out) = curl(&[&url, "-H", &format!("apikey: {KEY}")], None) else { return };
     let Ok(v) = serde_json::from_slice::<Value>(&out) else { return };
@@ -545,10 +582,18 @@ struct Partida { url: String, nombre: String, fecha: i64 }
 fn boiler() -> Option<(u64, Vec<Partida>)> {
     let dir = data_dir().join("boiler");
     let _ = std::fs::create_dir_all(&dir);
-    if !boiler_listo(&dir) { return None; }
+    // en la Store va dentro del paquete (firmado con él): no se descarga ningún ejecutable
+    let bdir = if TIENDA {
+        let b = std::env::current_exe().ok()?.parent()?.join("boiler");
+        let _ = std::fs::copy(b.join("steam_appid.txt"), dir.join("steam_appid.txt"));
+        b
+    } else {
+        if !boiler_listo(&dir) { return None; }
+        dir.clone()
+    };
     let out = dir.join("partidas.dat");
     let _ = std::fs::remove_file(&out);
-    let exe = dir.join(BOILER_EXE);
+    let exe = bdir.join(BOILER_EXE);
     let o = cmd(&exe.to_string_lossy()).arg("partidas.dat").current_dir(&dir).env("LD_LIBRARY_PATH", &dir)
         .stdout(Stdio::piped()).stderr(Stdio::null()).output().ok()?;
     let txt = String::from_utf8_lossy(&o.stdout);
@@ -761,7 +806,7 @@ fn panel_html(state: &str) -> String {
     view["ultimo"] = json!(*ULTIMO.lock().unwrap());
     view["version"] = json!(VERSION);
     view["descarga"] = json!(WEB);
-    view["config"] = json!({"dpi": dpi, "sens": sens, "compra": c["compra"].as_bool().unwrap_or(false), "windows": cfg!(windows), "me": c["me"].as_str().unwrap_or(""),
+    view["config"] = json!({"dpi": dpi, "sens": sens, "compra": c["compra"].as_bool().unwrap_or(false), "windows": cfg!(windows), "tienda": TIENDA, "me": c["me"].as_str().unwrap_or(""),
         "aportar": c["aportar"].as_bool().unwrap_or(true), "bienvenida": c["bienvenida"].as_bool().unwrap_or(false)});
     let data = serde_json::to_string(&view).unwrap().replace("</", "<\\/");
     TEMPLATE.replace("/*__DATA__*/{}", &data)
@@ -884,6 +929,7 @@ fn handle(mut s: TcpStream, state: Arc<Mutex<String>>) {
 /// Desinstalar: quita la integración con CS2, el arranque automático y el acceso del menú Inicio, y borra la carpeta
 /// del programa (en Windows, con un proceso aparte que espera a que este termine).
 fn desinstalar() {
+    if TIENDA { return; } // se desinstala desde Windows
     gsi_install(false);
     #[cfg(windows)]
     {
@@ -990,9 +1036,13 @@ fn main() {
         println!("{}", serde_json::to_string(&v).unwrap());
         return;
     }
-    let servicio = args.iter().any(|a| a == "--servicio");
+    // en la Store, el arranque con Windows usa una copia llamada CS2CoachInicio.exe (la tarea de inicio no admite parámetros)
+    let inicio = TIENDA && std::env::current_exe().ok().and_then(|e| e.file_stem().map(|s| s.to_string_lossy().ends_with("Inicio"))).unwrap_or(false);
+    let servicio = inicio || args.iter().any(|a| a == "--servicio");
+    #[cfg(all(windows, feature = "tienda"))]
+    traer_datos_anteriores();
     #[cfg(windows)]
-    if !servicio && install() {
+    if !TIENDA && !servicio && install() {
         return;
     }
     // ¿ya está en marcha? -> solo abrir el panel
