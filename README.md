@@ -51,7 +51,9 @@ La calibración ("los de 7500 juegan así") se ajusta con todas las partidas de 
 - Descarga **solo** desde [Releases](../../releases) de este repositorio. Cada versión la compila GitHub Actions desde el código de la etiqueta (`.github/workflows/release.yml`), con sus huellas en `SHA256SUMS.txt` y un certificado de origen ([attestation](../../attestations)) que se puede comprobar con `gh attestation verify CS2Coach.exe -R <este repositorio>`.
 - El ejecutable contiene solo código de este repositorio y dependencias de código abierto. Lo que no es nuestro (boiler-writter, con el `steam_api` de Valve) se descarga de su release oficial y se comprueba su huella antes de usarlo.
 
-### Política de firma de código
+### Política de firma de código (Code signing policy)
+
+*Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)* (application submitted; releases are unsigned until it is approved).
 
 Firma de código gratuita para proyectos de código abierto proporcionada por [SignPath.io](https://about.signpath.io), certificado de [SignPath Foundation](https://signpath.org) *(solicitud en trámite; hasta que se apruebe, el .exe va sin firmar y Windows muestra un aviso)*.
 
