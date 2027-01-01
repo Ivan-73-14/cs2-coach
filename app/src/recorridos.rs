@@ -1,4 +1,5 @@
-//! Recorridos de los jugadores para la base común, formato "TRY3": lo que más ocupa de cada partida.
+//! Recorridos precisos de los jugadores, formato "TRY3". Se quedan en el PC de cada uno (matches/*.tray) para poder calcular
+//! métricas nuevas con partidas antiguas; a la base común solo va el resumen (`resumen_mov` en analysis.rs).
 //!
 //! Cada tramo (jugador vivo en una ronda) se simplifica con Douglas-Peucker sincronizado en el tiempo, se redondea a una
 //! rejilla y se guardan las diferencias con un codificador aritmético adaptativo (como el de LZMA) con contexto:
@@ -9,10 +10,9 @@
 //!     por tramo: ronda, jugador, nº de puntos de posición y (Δmuestra, Δx, Δy, Δz) de cada uno,
 //!     nº de puntos de mira y (Δmuestra, Δyaw, Δpitch). Muestras de 1/16 s. admin/recorridos.py lo lee.
 
-/// Punto de equilibrio medido con partidas reales (CS2COACH_MEDIR=1 cs2coach --analizar DEMO): ~70 KB en 21 rondas, 3,5 veces
-/// menos que el formato anterior, con un error medio de 5 unidades (10 cm) y 1,2° (95 %: 12 unidades y 3°).
-/// Con más tolerancia el tamaño baja ya poco; con 8 unidades y 2° ocupa un 50 % más.
-pub const POR_DEFECTO: Tol = Tol { pos: 16.0, mira: 4.0, q_pos: 8, q_mira: 20 };
+/// Medido con 4 partidas reales (CS2COACH_MEDIR=1 cs2coach --analizar DEMO): ~162 KB por partida, con un error medio de 1,3 unidades
+/// (3 cm) y 0,3° (95 %: 3 unidades y 0,75°). Con 16 unidades y 4°, lo que se subía antes, eran ~75 KB y cuatro veces más error.
+pub const POR_DEFECTO: Tol = Tol { pos: 4.0, mira: 1.0, q_pos: 2, q_mira: 5 };
 
 #[derive(Clone, Copy)]
 pub struct Tol { pub pos: f64, pub mira: f64, pub q_pos: u8, pub q_mira: u8 }
@@ -244,6 +244,6 @@ mod tests {
         assert_eq!(o, orden);
         assert_eq!(r, simplificar(&tr, POR_DEFECTO));
         let (_, p, v) = medir(&orden, &tr, POR_DEFECTO);
-        assert!(p[2] <= 16.0 + 8.0 * 0.87 && v[2] <= 4.0 + 2.0 * 0.71, "{p:?} {v:?}");
+        assert!(p[2] <= 4.0 + 2.0 * 0.87 && v[2] <= 1.0 + 0.5 * 0.71, "{p:?} {v:?}");
     }
 }

@@ -43,7 +43,12 @@ select json_build_object(
       select left(subido_por, 8) quien, count(*) n, max(creado) ultima from (
         select subido_por, creado from partidas union all select subido_por, null from aportes) t group by 1) x),
   'ultima_subida', (select max(creado) from partidas),
-  'fila_media', (select round(avg(pg_column_size(p.*))) from partidas p),
+  -- lo que ocupa cada partida, con las 30 últimas (el formato cambia entre versiones): fila + índices, y recorridos en el almacén
+  'por_partida', (select json_build_object('n', count(*), 'bd', round(avg(fila)) + 40 +
+        (select pg_indexes_size('partidas') / greatest(count(*), 1) from partidas), 'storage', round(avg(tray))) from (
+      select pg_column_size(p.*) fila, coalesce((select (o.metadata->>'size')::bigint from storage.objects o
+        where o.bucket_id = 'trayectorias' and o.name = p.partida || '.tray'), 0) tray
+      from partidas p order by p.creado desc limit 30) u),
   'bd', pg_database_size('postgres'),
   'tablas', (select json_agg(x order by x.bytes desc) from (
       select c.relname tabla, pg_total_relation_size(c.oid) bytes from pg_class c join pg_namespace n on n.oid = c.relnamespace

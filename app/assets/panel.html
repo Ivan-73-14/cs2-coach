@@ -257,6 +257,17 @@ const MAPINFO = {
   de_cache: {x: -2000, y: 3250, s: 5.5},
   de_nuke: {x: -3453, y: 2887, s: 7, low: -495}, de_train: {x: -2308, y: 2078, s: 4.082077, low: -50}, de_vertigo: {x: -3168, y: 1762, s: 4, low: 11700},
 };
+// ¿sirvió la granada? g = [tipo, ronda, lanzador, x, y, z, a, b, útil, …]; las partidas analizadas antes de medir el efecto acaban en b
+const granadaOk = g => g.length > 8 ? !!g[8] : g[0] === 0 ? g[6] >= 8 : g[6] > 0;
+function efectoHumo(g) {
+  if (g.length <= 8) return g[6] >= 8 ? `cortó ${(g[6] / 16).toFixed(1)} s de visión entre rivales` : "no tapó ninguna línea de visión";
+  const [tapa, puerta, frena, cruza] = g.slice(9), riv = n => `${n} rival${n === 1 ? "" : "es"}`, s = n => (n / 16).toFixed(1) + " s", o = [];
+  if (tapa >= 8) o.push(`${s(tapa)} tapando a rivales que miraban hacia tu equipo`);
+  if (puerta >= 16) o.push(`${s(puerta)} cerrando un paso que vigilaba tu equipo`);
+  if (frena) o.push(`frenó a ${riv(frena)}`);
+  if (cruza) o.push(`${riv(cruza)} lo cruz${cruza === 1 ? "ó" : "aron"} y recibi${cruza === 1 ? "ó" : "eron"} antes de dar`);
+  return (g[8] ? "" : "sin efecto medible" + (o.length ? " · " : "")) + o.join(" · ");
+}
 const RAD = 144; // radio de un humo en unidades del mapa
 let mv = {r: 0, quien: "todos", lvl: 0, jug: null, capas: {caminos: true, muertes: true, humos: true, humos_no: true, flashes: true, flashes_no: true, he: true, he_no: true, fuegos: true, fuegos_no: true, ruido: true, shift: true}};
 // jugadores marcados en el mapa: un grupo (mv.quien) o los que elijas uno a uno (mv.jug, solo para esa partida)
@@ -285,7 +296,7 @@ function viewer(p) {
       ${mi.low != null ? `<div><h4>Nivel</h4><div class="seg"><button data-l="0" class="${mv.lvl ? "" : "sel"}">Superior</button><button data-l="1" class="${mv.lvl ? "sel" : ""}">Inferior</button></div></div>` : ""}
       <div><h4>Capas<button class="mini" id="capas-todo"></button></h4>${capas.map(([k, l, c]) => `<label class="capa"><input type="checkbox" data-c="${k}" ${mv.capas[k] ? "checked" : ""}><span class="sw" style="background:${c}"></span>${l}<small id="n-${k}"></small></label>`).join("")}
         <div class="gran"><span></span><b>Efectivas</b><b>No efect.</b>${granadas.map(([k, l, c]) => `<span><span class="sw" style="background:${c}"></span>${l}</span>${casilla(k, l + " efectivos")}${casilla(k + "_no", l + " no efectivos")}`).join("")}</div>
-        <div class="note">Efectiva: el humo cortó la visión entre rivales, la flash cegó a algún rival, la HE o el fuego hicieron daño.</div></div>
+        <div class="note">Efectiva: el humo tapó a un rival que miraba hacia tu equipo, cerró un paso que vigilabais o frenó a alguien al caer; la flash cegó a algún rival; la HE hizo daño; el fuego hizo daño o cortó el paso.</div></div>
       <div style="color:var(--text-muted);font-size:12px">En «Todas» ves todos los recorridos de la partida superpuestos; elige una ronda para verla en detalle. Pasa el ratón por cualquier marca para ver qué pasó.</div>
     </div></div>`;
 }
@@ -308,7 +319,7 @@ function drawViewer(p) {
     const todas = !mv.r;
     for (const [i, f] of R.caminos) {
       if (!quienOk(R.n, i)) continue;
-      const pts = []; for (let k = 0; k < f.length; k += 3) if (inLvl(f[k + 2])) pts.push(`${X(f[k]).toFixed(0)},${Y(f[k + 1]).toFixed(0)}`);
+      const pts = []; for (let k = 0; k < f.length; k += 3) if (inLvl(f[k + 2])) pts.push(`${X(f[k]).toFixed(1)},${Y(f[k + 1]).toFixed(1)}`);
       if (pts.length < 2) continue; inc("caminos");
       if (todas) { out.push(`<polyline points="${pts.join(" ")}" fill="none" stroke="${col(R.n, i)}" stroke-width="${i === yo ? 3 : 2}" stroke-opacity="${i === yo ? .45 : .22}" stroke-linejoin="round"/>`); continue; }
       out.push(`<polyline points="${pts.join(" ")}" fill="none" stroke="${col(R.n, i)}" stroke-width="${i === yo ? 5 : 3}" stroke-opacity=".85" stroke-linejoin="round" ${tipd(nm(i) + " · ronda " + R.n)}/>`);
@@ -318,13 +329,13 @@ function drawViewer(p) {
   // granadas
   const G = {0: "humos", 1: "flashes", 2: "he", 3: "fuegos"};
   for (const g of m.granadas) {
-    const [t, r, i, x, y, z, a, b] = g, k = G[t] + ((t === 0 ? a >= 8 : a > 0) ? "" : "_no");
+    const [t, r, i, x, y, z, a, b] = g, ok = granadaOk(g), k = G[t] + (ok ? "" : "_no");
     if (!mv.capas[k] || !rondaOk(r) || !quienOk(r, i) || !inLvl(z)) continue; inc(k);
     const cx = X(x), cy = Y(y);
-    if (t === 0) { const ok = a >= 8; out.push(`<circle cx="${cx}" cy="${cy}" r="${RAD / mi.s}" fill="#c9d1d9" fill-opacity="${ok ? .45 : .15}" stroke="${ok ? "#ffffff" : "#e5534b"}" stroke-width="3" ${ok ? "" : 'stroke-dasharray="8 6"'} ${tipd(`Humo de ${nm(i)} (ronda ${r}): ${ok ? `cortó ${(a / 16).toFixed(1)} s de visión entre rivales` : "no tapó ninguna línea de visión"}`)}/>`); }
+    if (t === 0) { out.push(`<circle cx="${cx}" cy="${cy}" r="${RAD / mi.s}" fill="#c9d1d9" fill-opacity="${ok ? .45 : .15}" stroke="${ok ? "#ffffff" : "#e5534b"}" stroke-width="3" ${ok ? "" : 'stroke-dasharray="8 6"'} ${tipd(`Humo de ${nm(i)} (ronda ${r}): ${efectoHumo(g)}`)}/>`); }
     if (t === 1) { const c = b > 0 ? "#e5534b" : a > 0 ? "#3fbf5f" : "#8b97a8"; out.push(`<path d="M${cx} ${cy - 14} L${cx + 14} ${cy} L${cx} ${cy + 14} L${cx - 14} ${cy} Z" fill="#f5d547" stroke="${c}" stroke-width="4" ${tipd(`Flash de ${nm(i)} (ronda ${r}): ${a} rival${a === 1 ? "" : "es"} cegado${a === 1 ? "" : "s"}${b ? `, ${b} compañero${b === 1 ? "" : "s"} cegado${b === 1 ? "" : "s"}` : ""}`)}/>`); }
     if (t === 2) out.push(`<circle cx="${cx}" cy="${cy}" r="11" fill="${a > 0 ? "#3fbf5f" : "#5b6573"}" stroke="#0b0f17" stroke-width="3" ${tipd(`HE de ${nm(i)} (ronda ${r}): ${a ? a + " de daño" : "sin daño"}`)}/>`);
-    if (t === 3) out.push(`<circle cx="${cx}" cy="${cy}" r="${90 / mi.s}" fill="${a > 0 ? "#f0883e" : "#5b6573"}" fill-opacity=".5" stroke="${a > 0 ? "#f0883e" : "#8b97a8"}" stroke-width="3" ${tipd(`Fuego de ${nm(i)} (ronda ${r}): ${a ? a + " de daño" : "sin daño"}`)}/>`);
+    if (t === 3) out.push(`<circle cx="${cx}" cy="${cy}" r="${90 / mi.s}" fill="${ok ? "#f0883e" : "#5b6573"}" fill-opacity=".5" stroke="${ok ? "#f0883e" : "#8b97a8"}" stroke-width="3" ${tipd(`Fuego de ${nm(i)} (ronda ${r}): ${[a ? a + " de daño" : "sin daño", ...(g[9] ? [`cortó el paso a ${g[9]} rival${g[9] === 1 ? "" : "es"}`] : [])].join(" · ")}`)}/>`);
   }
   // muertes: X donde cayó la víctima, punto y línea desde donde estaba quien la mató
   if (mv.capas.muertes) for (const d of m.muertes) {
@@ -394,9 +405,10 @@ function side() {
         <div><div class="m">${mapName(p.mapa)}${MODO[p.modo] ? ` <span class="modo">${MODO[p.modo]}</span>` : ""}</div><div class="d">${date(p.fecha)}</div></div>
         <div class="s ${c}">${p.score ? p.score.join("–") : "—"}<small class="${d > 0 ? "win" : d < 0 ? "loss" : "draw"}">${d ? (d > 0 ? "+" : "") + d : ""}</small></div>
       </button>`; }).join("")}</div>
-    <div class="side-foot">${V.estado ? `<div class="estado">⏳ ${esc(V.estado)}</div>` : V.ultimo ? `<div class="estado">${esc(V.ultimo)}</div>` : ""}
+    <div class="side-foot">${V.nuevas ? `<div class="nav" style="padding:0"><button id="ver-nuevas">✨ Hay partidas nuevas: ver</button></div>` : ""}${V.estado ? `<div class="estado">⏳ ${esc(V.estado)}</div>` : V.ultimo ? `<div class="estado">${esc(V.ultimo)}</div>` : ""}
       ${V.estado ? "" : `<div class="nav" style="padding:0"><button id="buscar">${WEB ? "➕ Añadir partidas" : "🔄 Buscar partidas ahora"}</button></div>`}
       <div class="nav" style="padding:0"><button data-v="ajustes" class="${view === "ajustes" ? "sel" : ""}">⚙️ Ajustes</button></div></div>`;
+  const vn = s.querySelector("#ver-nuevas"); if (vn) vn.onclick = () => { view = "general"; location.reload(); };
   const bb = s.querySelector("#buscar"); if (bb) bb.onclick = WEB ? WEB.anadir : buscar;
   s.querySelectorAll("button[data-v]").forEach(b => b.onclick = () => { view = ["general", "ajustes"].includes(b.dataset.v) ? b.dataset.v : +b.dataset.v; mv.r = 0; mv.lvl = 0; render(); $("main").scrollTop = 0; });
 }
@@ -436,8 +448,8 @@ function utilCard(p) {
     ${r("Flashes", `${n("flash_tiradas")} tiradas`, `${n("flash_utiles")} cegaron a algún rival · ${n("flash_enemigos_n")} rivales cegados (${fmt(n("flash_enemigos_s"), 1)} s) · ${n("flash_asistencias")} kills con tu flash<br>
       <span class="${n("flash_equipo_n") > 2 ? "bad" : ""}">${n("flash_equipo_n")} compañeros cegados (${fmt(n("flash_equipo_s"), 1)} s)</span>`)}
     ${r("HE", `${n("he_tiradas")} tiradas`, `${fmt(n("he_dmg"))} de daño en ${n("he_impactos")} impactos`)}
-    ${r("Molotovs", `${n("molotov_tiradas")} tiradas`, `${fmt(n("molotov_dmg"))} de daño`)}
-    ${r("Humos", `${n("humo_tiradas")} tirados`, `Bloquean visión: su efecto no se puede medir solo con la demo.`)}
+    ${r("Molotovs", `${n("molotov_tiradas")} tiradas`, `${"molotov_utiles" in u ? `${n("molotov_utiles")} con efecto · ` : ""}${fmt(n("molotov_dmg"))} de daño${n("molotov_frena") ? ` · cortaron el paso a ${n("molotov_frena")} rival${n("molotov_frena") === 1 ? "" : "es"}` : ""}`)}
+    ${r("Humos", `${n("humo_tiradas")} tirados`, "humo_utiles" in u ? `${n("humo_utiles")} con efecto · ${fmt(n("humo_tapado_s"), 1)} s tapando a rivales o cerrando un paso${n("humo_frena") ? ` · frenaron a ${n("humo_frena")} rival${n("humo_frena") === 1 ? "" : "es"}` : ""}` : `El efecto se mide en las partidas analizadas a partir de esta versión, en mapas con geometría 3D.`)}
     ${r("Utilidad sin usar al morir", n("muertes_con_utilidad") ? `${n("muertes_con_utilidad")} muertes` : "ninguna",
        n("utilidad_perdida") ? `<span class="${n("utilidad_perdida") >= 2000 ? "bad" : ""}">${fmt(n("utilidad_perdida"))} $ en granadas que no llegaste a usar</span>` : "Usaste todo lo que llevabas.")}
   </div></details>`;
@@ -579,7 +591,7 @@ function ajustes() {
       <input type="text" id="me" value="${esc(c.me || "")}" placeholder="7656119…" style="width:190px"></label>
     <label><div>¿No aparecen tus partidas?<small>Valve solo guarda las de Premier, competitivo y compañeros de los últimos días, y hay que tener Steam abierto y CS2 cerrado. También puedes descargar la demo desde CS2 (Ver partidas → descargar) o meter archivos .dem en la carpeta de demos: se analizan solos.</small></div>
       <button id="carpeta" style="background:var(--surface-2);border:1px solid var(--border);color:var(--text-primary);border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit">Abrir carpeta</button></label>
-    <label><div>Aportar a la base común<small>Envía datos de cada partida, sin nombres ni SteamID, a la base común que calibra los niveles y aprende las compras y posiciones de cada rango: métricas, compras por ronda y recorridos de los jugadores. Apagado no se envía nada y todo sigue funcionando. <a href="https://github.com/Ivan-73-14/cs2-coach/blob/main/PRIVACIDAD.md" target="_blank" style="color:var(--accent)">Qué se envía exactamente</a></small></div>
+    <label><div>Aportar a la base común<small>Envía datos de cada partida, sin nombres ni SteamID, a la base común que calibra los niveles y aprende las compras y posiciones de cada rango: métricas, compras por ronda y un resumen aproximado de cómo se mueven los jugadores. Los recorridos precisos se quedan en tu PC. Apagado no se envía nada y todo sigue funcionando. <a href="https://github.com/Ivan-73-14/cs2-coach/blob/main/PRIVACIDAD.md" target="_blank" style="color:var(--accent)">Qué se envía exactamente</a></small></div>
       <input type="checkbox" id="aportar" ${c.aportar !== false ? "checked" : ""}></label>
     <label><div>Ver la bienvenida otra vez<small>Qué hace el programa y cómo usarlo.</small></div>
       <button id="bienv" style="background:var(--surface-2);border:1px solid var(--border);color:var(--text-primary);border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit">Ver</button></label>
@@ -660,9 +672,23 @@ addEventListener("beforeunload", () => {
 if (V.config && !V.config.bienvenida && !g) view = "bienvenida";
 render();
 addEventListener("resize", chart);
-// mientras busca/analiza, refresca el estado; pero no recarga si estás mirando una partida o los ajustes
-// (se recarga al volver al resumen)
-if (V.estado) setInterval(() => { if (view === "general") location.reload(); }, 5000);
+// el panel abierto se mantiene al día solo: pregunta cada 3 s cómo va la búsqueda y si hay partidas nuevas.
+// En el resumen se recarga; si estás mirando una partida o los ajustes no se te interrumpe: sale un botón en el lateral
+async function alDia() {
+  let e;
+  try { e = await (await fetch("/estado.json")).json(); } catch (x) { return; } // el programa se está reiniciando o actualizando
+  const nuevas = e.sello !== V.sello;
+  if (nuevas && view === "general") return location.reload();
+  if (e.estado === V.estado && e.ultimo === V.ultimo && nuevas === !!V.nuevas) return;
+  Object.assign(V, {estado: e.estado, ultimo: e.ultimo, nuevas});
+  const h = $("#side .hist"), y = h ? h.scrollTop : 0;
+  side();
+  if (h) $("#side .hist").scrollTop = y;
+}
+if (!WEB) {
+  setInterval(alDia, 3000);
+  addEventListener("visibilitychange", () => { if (!document.hidden) alDia(); }); // en segundo plano el navegador frena el reloj
+}
 </script>
 </body>
 </html>

@@ -55,6 +55,7 @@ grant insert on public.aportes to anon;
 alter table public.partidas add column if not exists detalle_rondas bytea check (detalle_rondas is null or octet_length(detalle_rondas) <= 12000);
 
 -- 17-dic: recorridos (29-dic: formato TRY3, posición ~10 cm y mira ~1,2° de media; antes TRY2) en Storage privado, un archivo por partida.
+-- Desde la versión siguiente a la 1.4.3 la app ya no los sube: se quedan en cada PC y en detalle_rondas va un resumen (rc.mv).
 -- La app solo puede SUBIR archivos nuevos (no leer, ni cambiar, ni borrar). Solo el administrador los lee.
 insert into storage.buckets (id, name, public, file_size_limit) values ('trayectorias', 'trayectorias', false, 400000)
   on conflict (id) do update set public = false, file_size_limit = 400000;

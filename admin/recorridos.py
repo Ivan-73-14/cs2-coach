@@ -132,6 +132,28 @@ def leer(b):
     return _try2(b)
 
 
+
+LETRAS = [chr(c) for c in range(35, 127) if chr(c) not in "\\|~"]
+
+
+def resumen(mv):
+    """Resumen de movimiento de la base común (rc["mv"], ver resumen_mov en app/src/analysis.rs) -> lista de
+    {"ronda", "jugador" (posición en la fila), "lado" (2 T, 3 CT), "zonas": [nombre cada 2 s], "pos": [(x, y) cada 4 s, centro de la casilla]}"""
+    n, out = {c: i for i, c in enumerate(LETRAS)}, []
+    for r, (zs, cs) in enumerate(zip(mv["t"], mv["c"]), 1):
+        for j, (z, c) in enumerate(zip(zs.split("|"), cs.split("|"))):
+            if not z:
+                continue
+            x, y = n[c[0]] - 44, n[c[1]] - 44
+            pos = [(x, y)]
+            for q in c[2:]:
+                x, y = x + n[q] // 9 - 4, y + n[q] % 9 - 4
+                pos.append((x, y))
+            out.append({"ronda": r, "jugador": j, "lado": int(z[0]), "zonas": [mv["z"][n[q]] if q in n else "" for q in z[1:]],
+                        "pos": [(a * 256 + 128, b * 256 + 128) for a, b in pos]})
+    return out
+
+
 if __name__ == "__main__":
     for f in sys.argv[1:]:
         r = leer(open(f, "rb").read())

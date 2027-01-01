@@ -149,6 +149,98 @@ impl S {
 // NaN != x es cierto en numpy; replicamos esa semántica
 fn ne(a: f64, b: f64) -> bool { !(a == b) }
 
+// ---------- efecto de humos y fuegos ----------
+const R_HUMO: f64 = 140.0;
+const R_FUEGO: f64 = 150.0;
+
+/// Una granada que ocupa un sitio durante un rato (humo o fuego)
+struct Zona { quien: usize, t0: usize, t1: usize, c: [f64; 3], r: f64 }
+
+/// Lo que consigue un humo, en muestras (`SPS` por segundo) o en número de rivales
+#[derive(Default)]
+struct EfectoHumo { tapa: u32, puerta: u32, frena: u32, cruza: u32 }
+
+impl EfectoHumo {
+    /// medio segundo tapando a un rival que miraba hacia uno de los tuyos, un segundo cerrando un paso que vigiláis,
+    /// o un rival que iba corriendo y se para o se da la vuelta. `cruza` es solo informativo: en los mismos sitios sin humo
+    /// pasa igual de a menudo, así que no demuestra que el humo hiciera algo
+    fn util(&self) -> bool { self.tapa as usize >= SPS / 2 || self.puerta as usize >= SPS || self.frena > 0 }
+}
+
+fn libre(mesh: &VisibilityMesh, a: [f64; 3], b: [f64; 3]) -> bool {
+    mesh.is_visible([a[0] as f32, a[1] as f32, a[2] as f32], [b[0] as f32, b[1] as f32, b[2] as f32])
+}
+
+/// Rivales que iban corriendo hacia la zona y, sin llegar a pisarla ni tener a nadie a la vista, se paran o se dan la vuelta.
+/// `hasta`: última muestra en la que puede empezar la aproximación. Comprobado con 5 partidas contra los mismos sitios sin granada:
+/// con fuego se frena el 56 % (sin él, 16-24 %); con humo solo se distingue si les cae delante, en los 3 primeros segundos (31 % y ~17 %).
+fn frenados(s: &S, mesh: &VisibilityMesh, en_duelo: &dyn Fn(usize, usize) -> bool, z: &Zona, hasta: usize) -> u32 {
+    const D: usize = SPS / 4; // la velocidad se mide en cuartos de segundo
+    let lado = s.team(z.t0, z.quien);
+    let vel = |t: usize, p: usize| { let (a, b) = (s.i(t - D, p), s.i(t, p)); [(s.x[b] - s.x[a]) * 4.0, (s.y[b] - s.y[a]) * 4.0] };
+    let hacia = |t: usize, p: usize| { let k = s.i(t, p); [z.c[0] - s.x[k], z.c[1] - s.y[k]] };
+    let frena = |p: usize, t: usize| -> bool {
+        let fin = t + 5 * SPS / 2;
+        if t < D || fin >= s.t || s.rnd[fin] != s.rnd[t] || !s.alive(t, p) || !s.alive(t + 2 * SPS, p) || !ne(s.team(t, p), lado) { return false; }
+        let (v, h) = (vel(t, p), hacia(t, p));
+        let (sp, dh) = (v[0].hypot(v[1]), h[0].hypot(h[1]));
+        if !(sp > 130.0 && sp < 450.0) || dh < z.r + 20.0 || dh > z.r + 400.0 || (s.z[s.i(t, p)] - z.c[2]).abs() > 120.0 { return false; }
+        // su camino pasa por la zona
+        if v[0] * h[0] + v[1] * h[1] <= 0.0 || (v[0] * h[1] - v[1] * h[0]).abs() / sp > z.r * 0.8 { return false; }
+        if (t..=fin).any(|u| { let h = hacia(u, p); h[0].hypot(h[1]) < z.r - 10.0 }) { return false; }
+        let para = (t + 1..=t + SPS).any(|u| {
+            let (v, h) = (vel(u, p), hacia(u, p));
+            let sp = v[0].hypot(v[1]);
+            sp < 50.0 || (sp > 100.0 && (v[0] * h[0] + v[1] * h[1]) / (sp * h[0].hypot(h[1])) < -0.3)
+        });
+        para && !(t..=t + SPS).any(|u| en_duelo(u, p)) && libre(mesh, s.eye(t, p), [z.c[0], z.c[1], z.c[2] + 50.0])
+    };
+    (0..s.n).filter(|&p| p != z.quien && (z.t0..z.t1.min(hasta)).any(|t| frena(p, t))).count() as u32
+}
+
+/// `golpes(a, v)`: ticks en los que `a` hizo daño a `v`, en orden
+fn efecto_humo(s: &S, mesh: &VisibilityMesh, en_duelo: &dyn Fn(usize, usize) -> bool, golpes: &dyn Fn(usize, usize) -> Vec<i32>, z: &Zona) -> EfectoHumo {
+    let mut o = EfectoHumo { frena: frenados(s, mesh, en_duelo, z, z.t0 + 3 * SPS), ..Default::default() };
+    let lado = s.team(z.t0, z.quien);
+    let centro = [z.c[0], z.c[1], z.c[2] + 60.0];
+    let suyo = |t: usize, p: usize| s.alive(t, p) && s.team(t, p) == lado;
+    let rival = |t: usize, q: usize| s.alive(t, q) && ne(s.team(t, q), lado);
+    let lleno = z.t0 + SPS; // tarda alrededor de un segundo en abrirse
+    for q in 0..s.n {
+        let mut dentro: Option<(usize, usize)> = None; // (entra, última muestra dentro)
+        for t in lleno..z.t1 {
+            if !rival(t, q) { continue; }
+            let ojo = s.eye(t, q);
+            if dist(ojo, centro) < R_HUMO {
+                dentro = Some((dentro.map_or(t, |d| d.0), t));
+                continue;
+            }
+            // tapa: mira hacia uno de los tuyos, sin pared en medio, y el humo se lo esconde
+            if (0..s.n).any(|p| suyo(t, p) && s.yaw_off(t, q, p) < 45.0 && seg_point_dist(ojo, s.eye(t, p), centro) < R_HUMO && libre(mesh, ojo, s.eye(t, p))) {
+                o.tapa += 1;
+                continue;
+            }
+            // puerta: tiene delante el paso tapado y al otro lado hay alguien de los tuyos esperando
+            let d = [centro[0] - ojo[0], centro[1] - ojo[1]];
+            let l = d[0].hypot(d[1]);
+            if l > 900.0 || (ojo[2] - centro[2]).abs() > 150.0 || ang_diff(s.yaw[s.i(t, q)], view_to(ojo, centro).0).abs() > 30.0 { continue; }
+            let detras = [centro[0] + d[0] / l * 250.0, centro[1] + d[1] / l * 250.0, centro[2]];
+            let espera = (0..s.n).any(|p| suyo(t, p) && { let e = s.eye(t, p); dist(e, centro) < 600.0 && d[0] * (e[0] - centro[0]) + d[1] * (e[1] - centro[1]) > 0.0 });
+            if espera && libre(mesh, ojo, detras) { o.puerta += 1; }
+        }
+        // cruza: desde que entra hasta 2 s después de salir, uno de los tuyos le da antes de que él le dé a nadie
+        if let Some((a, b)) = dentro {
+            let (a, b) = (s.ticks[a], s.ticks[b] + 2 * TICKRATE);
+            let primero = |x: usize, y: usize| golpes(x, y).into_iter().find(|h| *h >= a && *h <= b);
+            let mios = || (0..s.n).filter(|&p| s.team(z.t0, p) == lado);
+            let da = mios().filter_map(|p| primero(p, q)).min();
+            let recibe = mios().filter_map(|p| primero(q, p)).min();
+            if da.is_some_and(|d| recibe.map_or(true, |r| d < r)) { o.cruza += 1; }
+        }
+    }
+    o
+}
+
 pub struct Extra {
     pub fecha: i64,
     pub me: u64,
@@ -161,7 +253,7 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
     let map_name = header.get("map_name").cloned().unwrap_or_default();
     let evn = ["player_death", "player_hurt", "weapon_fire", "player_footstep", "player_blind", "round_freeze_end",
         "round_officially_ended", "smokegrenade_detonate", "smokegrenade_expired", "rank_update", "round_announce_match_start", "bomb_planted",
-        "flashbang_detonate", "hegrenade_detonate", "inferno_startburn", "round_end"];
+        "flashbang_detonate", "hegrenade_detonate", "inferno_startburn", "inferno_expire", "round_end"];
     let ev = d.events(&evn)?;
     let e = |n: &str| -> &Vec<Ev> { &ev[n] };
     let last = e("player_death").iter().chain(e("round_officially_ended").iter()).map(|x| x.tick).max().unwrap_or(0);
@@ -711,6 +803,7 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
     // ---------- 4c. Utilidad ----------
     let ukeys = ["flash_tiradas", "humo_tiradas", "he_tiradas", "molotov_tiradas", "decoy_tiradas", "flash_enemigos_s", "flash_enemigos_n",
         "flash_equipo_s", "flash_equipo_n", "flash_utiles", "flash_asistencias", "he_dmg", "he_impactos", "molotov_dmg", "muertes_con_utilidad", "utilidad_perdida"];
+    let kefecto = ["humo_utiles", "humo_tapado_s", "humo_frena", "humo_cruza", "molotov_utiles", "molotov_frena"]; // solo con la malla del mapa
     let mut u: Vec<AHashMap<&'static str, f64>> = (0..n_n).map(|_| ukeys.iter().map(|k| (*k, 0.0)).collect()).collect();
     for r in e("weapon_fire").iter().filter(|r| r.tick >= start_tick) {
         let k = match r.s("weapon").as_str() {
@@ -752,6 +845,52 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
             "inferno" | "molotov" | "incgrenade" => { *u[ia].get_mut("molotov_dmg").unwrap() += dmg; }
             _ => {}
         }
+    }
+    // efecto de humos y fuegos: por evento, en el mismo orden que `e(...)`
+    let dmg_by = |i: usize, t0: i32, t1: i32, ws: &[&str]| -> i64 {
+        hurt.iter().filter(|h| h.tick >= t0 && h.tick <= t1 && ws.contains(&h.s("weapon").as_str()) && h.sid("attacker_steamid") == players[i])
+            .filter(|h| idx.get(&h.sid("user_steamid")).map_or(false, |&iv| ne(s.team(s.ns(h.tick), iv), s.team(s.ns(h.tick), i))))
+            .map(|h| h.n("dmg_health").min(100.0) as i64).sum()
+    };
+    let fin_fuego: AHashMap<(i64, i32), i32> = { // el mismo entityid se reutiliza: vale el primer final posterior
+        let ex = e("inferno_expire");
+        e("inferno_startburn").iter().filter_map(|r| ex.iter().find(|x| x.tick > r.tick && x.n("entityid") == r.n("entityid"))
+            .map(|x| ((r.n("entityid") as i64, r.tick), x.tick.min(r.tick + 8 * TICKRATE)))).collect()
+    };
+    let (mut ef_humo, mut ef_fuego): (Vec<Option<EfectoHumo>>, Vec<Option<u32>>) = (vec![], vec![]);
+    {
+        let en_duelo = |t: usize, p: usize| vis[t].iter().any(|&(a, _, o)| a as usize == p && o);
+        let golpes = |a: usize, v: usize| hurt_by.get(&(players[a], players[v])).cloned().unwrap_or_default();
+        let zona = |r: &Ev, fin: i32, radio: f64| -> Option<Zona> {
+            if r.tick < start_tick { return None; }
+            let (t0, quien) = (s.ns(r.tick), *idx.get(&r.sid("user_steamid"))?);
+            let t1 = (t0..=s.ns(fin)).take_while(|&t| s.rnd[t] == s.rnd[t0] && live_any[t]).last()?;
+            Some(Zona { quien, t0, t1, c: [r.n("x"), r.n("y"), r.n("z")], r: radio })
+        };
+        for (r, sm) in e("smokegrenade_detonate").iter().zip(&smokes) {
+            let z = mesh.as_ref().and_then(|mm| Some((mm, zona(r, sm.1, R_HUMO)?)));
+            ef_humo.push(z.map(|(mm, z)| {
+                let o = efecto_humo(&s, mm, &en_duelo, &golpes, &z);
+                let q = &mut u[z.quien];
+                for (k, v) in [("humo_utiles", o.util() as i32 as f64), ("humo_tapado_s", (o.tapa + o.puerta) as f64 / SPS as f64), ("humo_frena", o.frena as f64), ("humo_cruza", o.cruza as f64)] {
+                    *q.entry(k).or_insert(0.0) += v;
+                }
+                o
+            }));
+        }
+        for r in e("inferno_startburn") {
+            let fin = *fin_fuego.get(&(r.n("entityid") as i64, r.tick)).unwrap_or(&(r.tick + 7 * TICKRATE));
+            let z = mesh.as_ref().and_then(|mm| Some((mm, zona(r, fin, R_FUEGO)?)));
+            ef_fuego.push(z.map(|(mm, z)| {
+                let n = frenados(&s, mm, &en_duelo, &z, z.t1);
+                let util = n > 0 || dmg_by(z.quien, r.tick, r.tick + 7 * TICKRATE, &["inferno", "molotov", "incgrenade"]) > 0;
+                *u[z.quien].entry("molotov_utiles").or_insert(0.0) += util as i32 as f64;
+                *u[z.quien].entry("molotov_frena").or_insert(0.0) += n as f64;
+                n
+            }));
+        }
+        // sin malla no se sabe: no se guardan, para no enseñar un 0 que no es
+        if !sin_malla { for q in u.iter_mut() { for k in kefecto { q.entry(k).or_insert(0.0); } } }
     }
     for r in &deaths {
         let v = r.sid("user_steamid");
@@ -957,8 +1096,8 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
                 t += 1;
             }
             if pts.len() < 2 { continue; }
-            let simp = simplify(&pts, 4.0);
-            let flat: Vec<i32> = simp.iter().flat_map(|q| [q[0] as i32, q[1] as i32, (q[2] / 10.0) as i32]).collect();
+            let simp = simplify(&pts, 1.0); // ~2 cm: no sale del PC, así que va con todo el detalle
+            let flat: Vec<i32> = simp.iter().flat_map(|q| [q[0].round() as i32, q[1].round() as i32, (q[2] / 10.0) as i32]).collect();
             caminos.push(json!([p, flat]));
         }
         let equipos: Vec<i64> = (0..n_n).map(|p| { let x = s.team(a, p); if x.is_nan() { 0 } else { x as i64 } }).collect();
@@ -976,12 +1115,16 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
     // granadas: [tipo, ronda, lanzador, x, y, z/10, efecto_a, efecto_b]
     //   humo: muestras de visión cortadas · flash: rivales cegados >1 s, compañeros cegados >1 s
     //   HE: daño a rivales · fuego: daño a rivales
+    //   humo y fuego, si hay malla del mapa, llevan detrás su efecto medido:
+    //   humo: + [útil, muestras tapando a un rival, muestras cerrando un paso, rivales frenados, rivales que lo cruzan y reciben] · fuego: + [útil, rivales frenados]
     let mut granadas = vec![];
     let team_at = |tick: i32, p: usize| s.team(s.ns(tick), p);
     for (si, r) in e("smokegrenade_detonate").iter().enumerate() {
         if r.tick < start_tick { continue; }
         let Some(&i) = idx.get(&r.sid("user_steamid")) else { continue };
-        granadas.push(json!([0, round_of(r.tick), i, r.n("x") as i32, r.n("y") as i32, (r.n("z") / 10.0) as i32, smoke_block.get(si).copied().unwrap_or(0), 0]));
+        let mut g = vec![0, round_of(r.tick) as i64, i as i64, r.n("x") as i64, r.n("y") as i64, (r.n("z") / 10.0) as i64, smoke_block.get(si).copied().unwrap_or(0) as i64, 0];
+        if let Some(Some(o)) = ef_humo.get(si) { g.extend([o.util() as i64, o.tapa as i64, o.puerta as i64, o.frena as i64, o.cruza as i64]); }
+        granadas.push(json!(g));
     }
     for r in e("flashbang_detonate").iter().filter(|r| r.tick >= start_tick) {
         let Some(&i) = idx.get(&r.sid("user_steamid")) else { continue };
@@ -995,25 +1138,23 @@ pub fn analyze(bytes: &[u8], mesh_for: &dyn Fn(&str) -> Option<VisibilityMesh>, 
         }
         granadas.push(json!([1, round_of(r.tick), i, r.n("x") as i32, r.n("y") as i32, (r.n("z") / 10.0) as i32, en, te]));
     }
-    let dmg_by = |i: usize, t0: i32, t1: i32, ws: &[&str]| -> i64 {
-        hurt.iter().filter(|h| h.tick >= t0 && h.tick <= t1 && ws.contains(&h.s("weapon").as_str()) && h.sid("attacker_steamid") == players[i])
-            .filter(|h| idx.get(&h.sid("user_steamid")).map_or(false, |&iv| ne(team_at(h.tick, iv), team_at(h.tick, i))))
-            .map(|h| h.n("dmg_health").min(100.0) as i64).sum()
-    };
     for r in e("hegrenade_detonate").iter().filter(|r| r.tick >= start_tick) {
         let Some(&i) = idx.get(&r.sid("user_steamid")) else { continue };
         granadas.push(json!([2, round_of(r.tick), i, r.n("x") as i32, r.n("y") as i32, (r.n("z") / 10.0) as i32, dmg_by(i, r.tick, r.tick + 8, &["hegrenade"]), 0]));
     }
-    for r in e("inferno_startburn").iter().filter(|r| r.tick >= start_tick) {
+    for (fi, r) in e("inferno_startburn").iter().enumerate().filter(|(_, r)| r.tick >= start_tick) {
         let Some(&i) = idx.get(&r.sid("user_steamid")) else { continue };
-        granadas.push(json!([3, round_of(r.tick), i, r.n("x") as i32, r.n("y") as i32, (r.n("z") / 10.0) as i32,
-            dmg_by(i, r.tick, r.tick + 7 * TICKRATE, &["inferno", "molotov", "incgrenade"]), 0]));
+        let dmg = dmg_by(i, r.tick, r.tick + 7 * TICKRATE, &["inferno", "molotov", "incgrenade"]);
+        let mut g = vec![3, round_of(r.tick) as i64, i as i64, r.n("x") as i64, r.n("y") as i64, (r.n("z") / 10.0) as i64, dmg, 0];
+        if let Some(Some(n)) = ef_fuego.get(fi) { g.extend([(dmg > 0 || *n > 0) as i64, *n as i64]); }
+        granadas.push(json!(g));
     }
     let jugadores: Vec<Value> = players.iter().enumerate().map(|(i, sid)| json!([sid.to_string(), names.get(sid).cloned().unwrap_or_default(), team_of[i]])).collect();
     let mapa2d = json!({"jugadores": jugadores, "rondas": rondas, "muertes": muertes, "granadas": granadas, "yo": im});
     let tacticas = match im { Some(yo) => tactics(&s, yo, &freeze, &deaths, e("round_end"), e("bomb_planted"), &equip, &place, &idx, &players, &granadas, &names), None => Value::Null };
 
-    let (rc, duelos) = rondas_comunidad(&s, &freeze, e("round_end"), &deaths, &equip, &place, &players, &idx, &rank);
+    let (mut rc, duelos) = rondas_comunidad(&s, &freeze, e("round_end"), &deaths, &equip, &place, &players, &idx, &rank);
+    rc["mv"] = resumen_mov(&s, &freeze, &fin_oficial, e("bomb_planted"), &place, &players, &idx);
 
     // ---------- resumen (mismo formato que analyze.py) ----------
     const KEEP: &[&str] = &["kills", "deaths", "assists", "adr", "hs_pct", "trade_pct", "suelo_pct", "suelo_contacto_pct",
@@ -1108,12 +1249,87 @@ fn rondas_comunidad(s: &S, freeze: &[i32], rend: &[Ev], deaths: &[&Ev], equip: &
     }
     let med = |v: &mut Vec<f64>| -> Option<f64> { if v.len() < 5 { return None; } v.sort_by(|a, b| a.total_cmp(b)); Some(v[v.len() / 2]) };
     let duelos = dd.iter_mut().map(|[t, c]| [med(t), med(c)]).collect();
-    // los recorridos van en hexadecimal solo de paso: save_match los guarda aparte en binario (.tray)
+    // los recorridos van en hexadecimal solo de paso: save_match los guarda aparte en binario (.tray); no se suben
     let tr: String = trayectorias(s, freeze, players, t_last).iter().map(|b| format!("{b:02x}")).collect();
     (json!({"r": r_out, "d": d_out, "tr": tr}), duelos)
 }
 
-// ---------- recorridos precisos para la base común ----------
+// ---------- resumen de movimiento para la base común ----------
+/// 89 caracteres que van tal cual en un JSON (sin comillas, barra invertida ni el separador |)
+fn letra(i: usize) -> char { (35u8..=126).filter(|c| !matches!(c, b'\\' | b'|' | b'~')).nth(i).unwrap_or('!' as u8) as char }
+
+/// Lo importante de los recorridos en ~2 KB, para estudiar rotaciones, tiempos, zonas y forma de moverse sumando muchas partidas.
+/// Lo lee `resumen` en admin/recorridos.py. Jugadores en el orden de la fila de la partida (como `pack`).
+///   z: nombres de zona · t: por ronda, un texto por jugador separado por |: su lado (2/3) y su zona cada 2 s mientras vive
+///   c: igual, con su casilla de 256 unidades (~5 m) cada 4 s: x, y iniciales y luego un carácter por cada desplazamiento
+///   b: por ronda [segundo en que se planta o -1, jugador que planta o -1, segundo en que acaba]
+///   e: por jugador y lado (T, CT), en muestras de 1/16 s: quieto, andando, agachado, corriendo · compañero más cercano a <200, <500,
+///      <1000, <2000, más, ninguno vivo · giro de la mira por muestra <0,5°, <2, <5, <10, <20, <45, más · mira a <-10°, <-3, <3, <10, más ·
+///      y distancia recorrida en cientos de unidades
+fn resumen_mov(s: &S, freeze: &[i32], fin_oficial: &[i32], plants: &[Ev], place: &[String], players: &[u64], idx: &AHashMap<u64, usize>) -> Value {
+    let mut orden: Vec<(String, usize)> = players.iter().enumerate().filter(|(_, x)| **x != 0).map(|(i, x)| (x.to_string(), i)).collect();
+    orden.sort();
+    let t_last = *s.ticks.last().unwrap_or(&0);
+    let bin = |x: f64, l: &[f64]| l.iter().position(|m| x < *m).unwrap_or(l.len());
+    let mut zonas: Vec<&str> = vec![];
+    let (mut zt, mut ct, mut bt) = (vec![], vec![], vec![]);
+    let mut e = vec![[[0u32; 23]; 2]; orden.len()];
+    let mut dist_t = vec![[0f64; 2]; orden.len()];
+    for (ri, &f) in freeze.iter().enumerate() {
+        let sig = freeze.get(ri + 1).copied().unwrap_or(t_last);
+        let end = fin_oficial.iter().copied().find(|&x| x > f && x <= sig).unwrap_or(sig);
+        let (a, b) = (s.ns(f), s.ns(end));
+        let seg = |tick: i32| ((tick - f) as f64 / TICKRATE as f64).round() as i64;
+        let pl = plants.iter().find(|r| r.tick > f && r.tick <= end);
+        let quien = pl.and_then(|r| idx.get(&r.sid("user_steamid"))).and_then(|i| orden.iter().position(|o| o.1 == *i)).map_or(-1, |x| x as i64);
+        bt.push(json!([pl.map_or(-1, |r| seg(r.tick)), quien, seg(end)]));
+        let (mut zr, mut cr) = (vec![], vec![]);
+        for (o, &(_, p)) in orden.iter().enumerate() {
+            let vivo = |t: usize| s.alive(t, p) && !s.x[s.i(t, p)].is_nan();
+            // hasta que muere (o acaba la ronda)
+            let fin = (a..b).find(|&t| !vivo(t)).unwrap_or(b);
+            let tm = s.team(a, p);
+            if fin <= a || (tm != 2.0 && tm != 3.0) { zr.push(String::new()); cr.push(String::new()); continue; }
+            let lado = if tm == 2.0 { 0 } else { 1 };
+            let mut z = String::from(if lado == 0 { "2" } else { "3" });
+            for t in (a..fin).step_by(2 * SPS) {
+                let n = place[s.i(t, p)].as_str();
+                z.push(if n.is_empty() { '!' } else { letra(zonas.iter().position(|x| *x == n).unwrap_or_else(|| { zonas.push(n); zonas.len() - 1 })) });
+            }
+            let casilla = |t: usize| { let k = s.i(t, p); [(s.x[k] / 256.0).floor() as i32, (s.y[k] / 256.0).floor() as i32] };
+            let mut q = casilla(a).map(|x| x.clamp(-44, 44));
+            let mut c: String = q.iter().map(|x| letra((x + 44) as usize)).collect();
+            for t in (a..fin).step_by(4 * SPS).skip(1) {
+                let n = casilla(t);
+                let d = [0, 1].map(|j| (n[j] - q[j]).clamp(-4, 4));
+                for j in 0..2 { q[j] += d[j]; }
+                c.push(letra(((d[0] + 4) * 9 + d[1] + 4) as usize));
+            }
+            zr.push(z); cr.push(c);
+            let h = &mut e[o][lado];
+            for t in a + 1..fin {
+                let (k, k0) = (s.i(t, p), s.i(t - 1, p));
+                let paso = (s.x[k] - s.x[k0]).hypot(s.y[k] - s.y[k0]);
+                if paso > 100.0 { continue; } // teletransporte
+                dist_t[o][lado] += paso;
+                let v = paso * SPS as f64;
+                h[if s.duck[k] { 2 } else if v < 15.0 { 0 } else if s.walk[k] || v < 140.0 { 1 } else { 3 }] += 1;
+                let cerca = orden.iter().filter(|x| x.1 != p && s.team(t, x.1) == tm && s.alive(t, x.1)).map(|x| dist(s.eye(t, p), s.eye(t, x.1)))
+                    .filter(|d| d.is_finite()).fold(f64::INFINITY, f64::min);
+                h[4 + if cerca.is_finite() { bin(cerca, &[200.0, 500.0, 1000.0, 2000.0]) } else { 5 }] += 1;
+                let giro = (ang_diff(s.yaw[k], s.yaw[k0]) * s.pitch[k].to_radians().cos()).hypot(s.pitch[k] - s.pitch[k0]);
+                h[10 + bin(giro, &[0.5, 2.0, 5.0, 10.0, 20.0, 45.0])] += 1;
+                h[17 + bin(s.pitch[k], &[-10.0, -3.0, 3.0, 10.0])] += 1;
+            }
+        }
+        zt.push(zr.join("|")); ct.push(cr.join("|"));
+    }
+    for (h, d) in e.iter_mut().zip(&dist_t) { for l in 0..2 { h[l][22] = (d[l] / 100.0).round() as u32; } }
+    let e: Vec<Vec<Vec<u32>>> = e.iter().map(|x| x.iter().map(|l| l.to_vec()).collect()).collect();
+    json!({"v": 1, "z": zonas, "t": zt, "c": ct, "b": bt, "e": e})
+}
+
+// ---------- recorridos precisos, para guardar en el PC ----------
 /// Recorridos de todos los jugadores, ronda a ronda (muestras de 1/16 s), en el formato de `recorridos.rs`.
 /// Los jugadores van con su posición en la fila de la partida (orden de SteamID, como `pack`).
 fn trayectorias(s: &S, freeze: &[i32], players: &[u64], t_last: i32) -> Vec<u8> {

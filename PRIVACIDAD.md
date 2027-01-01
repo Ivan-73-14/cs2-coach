@@ -5,7 +5,7 @@ CS2 Coach funciona en tu PC: la aplicación, como programa; la versión web, den
 ## Lo que se queda en tu PC
 
 - Las demos de tus partidas: se descargan de los servidores de Valve, se analizan y **se borran**.
-- El resumen de cada partida (unos KB) y el mapa 2D de las últimas 10 partidas, para tu historial.
+- El resumen de cada partida, su mapa 2D y los recorridos precisos de los 10 jugadores (unos 0,4 MB por partida), para tu historial y para poder calcular métricas nuevas con partidas antiguas. Hasta la versión 1.4.3 los recorridos se enviaban a la base común; ya no.
 - Tus ajustes (DPI, sensibilidad, SteamID si lo pones a mano).
 
 **En la versión web**, la demo que eliges se lee y analiza en tu navegador: no se sube a ningún sitio. Los resúmenes se guardan solo en ese navegador y se borran desde Ajustes → Borrar mis partidas. **La aplicación (desde la 1.4.1) y la web preguntan antes de enviar nada a la base común**, una sola vez: si dices que no, no se envía ningún dato de tus partidas; si dices que sí, se envía lo de la tabla de abajo de todas las partidas que ya tengas analizadas y de las que analices después. No hay cuentas, cookies de seguimiento ni analítica. La página está alojada en GitHub Pages y la base en Supabase; como cualquier servidor, reciben tu dirección IP al conectarte.
@@ -20,7 +20,7 @@ Por cada partida analizada, a una base de datos en Supabase (UE, Irlanda):
 | Mapa, fecha, número de rondas | Separar por mapa y época |
 | Por ronda: compra media de cada lado, quién gana, Premier medio de cada lado | Recomendaciones de compra (cuándo forzar o ahorrar a cada nivel) |
 | Por ronda: dónde aparece cada CT y dónde está a los 20 s, si sobrevive, kills | Defensa por spawn y posiciones que funcionan |
-| Recorridos de los 10 jugadores (posición y dirección de la mira aproximadas, con un error medio de unos 10 cm y 1,2°, con su instante) | Análisis de movimiento y tendencias; en el futuro, detectar comportamientos anómalos |
+| Un resumen aproximado de cómo se mueven los 10 jugadores: su zona del mapa cada 2 s, su posición cada 4 s en casillas de unos 5 m, cuándo se planta la bomba, y cuánto tiempo pasan quietos, andando o corriendo, cerca de un compañero y girando la mira | Rotaciones, tiempos y formas de moverse de cada rango; en el futuro, detectar comportamientos anómalos |
 | Un identificador de la partida y otro de quien la sube, ambos como huella SHA-256 | No guardar la misma partida dos veces y contar cuántas personas aportan |
 | Un código seudónimo por jugador (desde la versión 1.4.0 y en la web) | Saber que dos fichas son de la misma persona, sin saber quién es, y ver cómo evolucionan los jugadores |
 

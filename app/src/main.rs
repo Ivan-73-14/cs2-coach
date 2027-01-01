@@ -647,15 +647,6 @@ fn upload_all() {
                 "-H", "Content-Type: application/json", "-H", "Prefer: return=minimal", "--data-binary", "@-"], Some(&ap));
         }
         if code == "201" || code == "409" {
-            // recorridos precisos: archivo aparte en el almacén privado (solo se puede subir; si ya está, da error y no pasa nada)
-            let tray = data_dir().join("matches").join(format!("{key}.tray"));
-            if let Ok(b) = std::fs::read(&tray) {
-                let url = format!("{SUPA}/storage/v1/object/trayectorias/{}.tray", row["partida"].as_str().unwrap_or(""));
-                let c = curl(&["-o", if cfg!(windows) { "NUL" } else { "/dev/null" }, "-w", "%{http_code}", "-X", "POST", &url, "-H", &format!("apikey: {KEY}"),
-                    "-H", &format!("Authorization: Bearer {KEY}"), "-H", "Content-Type: application/octet-stream", "--data-binary", "@-"], Some(&b));
-                let c = c.map(|c| String::from_utf8_lossy(&c).to_string()).unwrap_or_default();
-                if c == "200" || c == "400" || c == "409" { let _ = std::fs::remove_file(&tray); }
-            }
             done.push(key);
         }
     }
@@ -665,7 +656,7 @@ fn upload_all() {
 // ---------------- ciclo: bajar y analizar ----------------
 /// guarda el resumen; el mapa 2D va aparte, comprimido, y solo se conservan los de las últimas 10 partidas
 fn save_match(j: &std::path::Path, mut v: Value) {
-    // recorridos precisos: binario aparte (se suben a la base común y se borran en local tras subirlos)
+    // recorridos precisos: binario aparte. Se quedan en este PC (a la base común solo va su resumen, rc.mv)
     if let Some(hx) = v.get_mut("rc").and_then(|r| r.as_object_mut()).and_then(|o| o.remove("tr")).and_then(|x| x.as_str().map(String::from)) {
         let b: Vec<u8> = (0..hx.len()).step_by(2).filter_map(|i| u8::from_str_radix(&hx[i..i + 2], 16).ok()).collect();
         let _ = std::fs::write(j.with_extension("tray"), b);
@@ -752,7 +743,8 @@ fn cycle(state: &Arc<Mutex<String>>) {
         if j.exists() || bad.exists() { continue; }
         set(&format!("Descargando la partida del {}…", fecha_corta(p.fecha)));
         let tmp = dir.join("demo.tmp.bz2");
-        let ok = curl(&["-o", "demo.tmp.bz2", &p.url], None).is_some();
+        // si la conexión se queda parada 30 s se pasa a la siguiente (y esta se reintenta en la próxima búsqueda)
+        let ok = curl(&["--connect-timeout", "20", "--speed-limit", "1000", "--speed-time", "30", "-o", "demo.tmp.bz2", &p.url], None).is_some();
         let bytes = if ok { std::fs::read(&tmp).ok().and_then(|b| bunzip(&b)) } else { None };
         let _ = std::fs::remove_file(&tmp);
         let Some(bytes) = bytes else {
@@ -792,9 +784,21 @@ fn fecha_corta(ts: i64) -> String {
 }
 
 // ---------------- panel ----------------
+/// cambia cuando hay partidas nuevas (o reanalizadas): el panel abierto lo compara con el suyo para saber si está anticuado
+fn sello() -> String {
+    let (mut n, mut t) = (0, 0);
+    for e in std::fs::read_dir(data_dir().join("matches")).into_iter().flatten().flatten() {
+        if e.path().extension().is_none_or(|x| x != "json") { continue; }
+        n += 1;
+        t = t.max(e.metadata().and_then(|m| m.modified()).ok().and_then(|m| m.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis()));
+    }
+    format!("{VERSION}-{n}-{t}")
+}
+
 fn panel_html(state: &str) -> String {
     let c = cfg();
     let me = c["me"].as_str().unwrap_or("").to_string();
+    let sello = sello(); // antes de leerlas: si llega una mientras tanto, el panel lo nota y se recarga
     let ms = load_matches();
     let mid = me.parse().unwrap_or(0);
     let dpi = c["dpi"].as_f64();
@@ -803,6 +807,7 @@ fn panel_html(state: &str) -> String {
     let mut view = coach::build(&ms, &me, calibracion(false), cm);
     view["nombre"] = ms.last().and_then(|m| m["players"].get(&me)).map(|p| p["name"].clone()).unwrap_or(json!(""));
     view["estado"] = json!(state);
+    view["sello"] = json!(sello);
     view["ultimo"] = json!(*ULTIMO.lock().unwrap());
     view["version"] = json!(VERSION);
     view["descarga"] = json!(WEB);
@@ -845,6 +850,9 @@ fn handle(mut s: TcpStream, state: Arc<Mutex<String>>) {
     } else if first.starts_with("GET / ") {
         let st = state.lock().unwrap().clone();
         ("200 OK", "text/html; charset=utf-8", panel_html(&st).into_bytes())
+    } else if first.starts_with("GET /estado.json ") {
+        let st = state.lock().unwrap().clone();
+        ("200 OK", "application/json", serde_json::to_vec(&json!({"estado": st, "ultimo": *ULTIMO.lock().unwrap(), "sello": sello()})).unwrap())
     } else if let Some(name) = first.strip_prefix("GET /radar/").and_then(|r| r.split(".png").next()) {
         let safe: String = name.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
         let p = data_dir().join("mapas").join(format!("{safe}.png"));
@@ -1083,7 +1091,10 @@ fn main() {
         let run = cs2_running();
         let pedido = BUSCAR.swap(false, std::sync::atomic::Ordering::SeqCst);
         if (was && !run) || (pedido && !run) || (!run && ultimo.elapsed() >= CADA) {
-            if !pedido && was { std::thread::sleep(Duration::from_secs(15)); }
+            if !pedido && was {
+                *state.lock().unwrap() = "Preparando la búsqueda de partidas…".into();
+                std::thread::sleep(Duration::from_secs(15));
+            }
             ultimo = Instant::now();
             cycle(&state);
         } else if pedido {

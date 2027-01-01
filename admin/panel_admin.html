@@ -111,8 +111,11 @@ function pintar() {
   if (!D) { v.innerHTML = `<div class="sub">Cargando datos del servidor…</div>`; return; }
   if (D.error) { v.innerHTML = `<h1>No se pudo leer el servidor</h1><div class="error">${esc(D.error)}</div>`; return; }
   const C = D.calibracion || {};
-  const usados = D.bd, libre = D.limites.bd - usados, fila = (D.fila_media || 900) + 40;
-  const cabida = Math.floor(libre / fila);
+  const usados = D.bd, pp = D.por_partida || {}, usadoSt = (D.storage || []).reduce((a, o) => a + (o.bytes || 0), 0);
+  // cabe lo que permita el límite que se llene antes: la base de datos o el almacén de archivos
+  const cabeBd = Math.max(0, Math.floor((D.limites.bd - usados) / (pp.bd || 1500)));
+  const cabeSt = pp.storage > 0 ? Math.max(0, Math.floor((D.limites.storage - usadoSt) / pp.storage)) : Infinity;
+  const cabida = Math.min(cabeBd, cabeSt), lleno = cabeSt < cabeBd ? "el almacén de archivos" : "la base de datos";
   if (vista == "resumen") {
     const pub = (D.recursos || []).find(r => r.nombre == "app-linux");
     v.innerHTML = `<h1>Resumen</h1><div class="sub">Estado general de CS2 Coach (no tus partidas)</div>
@@ -124,9 +127,11 @@ function pintar() {
     </div>
     <div class="h2">Partidas subidas por día (30 días)</div><div class="card">${columnas(D.por_dia)}</div>
     <div class="h2">Espacio del servidor</div>
-    <div class="card"><b>${mb(usados)}</b> <span class="sub">de ${mb(D.limites.bd)} gratis</span>
+    <div class="card"><b>${mb(usados)}</b> <span class="sub">de ${mb(D.limites.bd)} gratis de base de datos</span>
       <div class="barra"><i style="width:${Math.max(.5, usados / D.limites.bd * 100)}%"></i></div>
-      <div class="sub">Caben unas <b>${num(cabida)}</b> partidas más (~${kb(fila)} cada una).</div></div>`;
+      <b>${mb(usadoSt)}</b> <span class="sub">de ${mb(D.limites.storage)} gratis de archivos</span>
+      <div class="barra"><i style="width:${Math.max(.5, usadoSt / D.limites.storage * 100)}%"></i></div>
+      <div class="sub">Caben unas <b>${num(cabida)}</b> partidas más: lo primero que se llena es ${lleno}. Cada una ocupa ~${kb(pp.bd || 1500)} en la base de datos${pp.storage > 0 ? ` y ~${kb(pp.storage)} en archivos` : ""} (media de las ${num(pp.n)} últimas).</div></div>`;
   } else if (vista == "comunidad") {
     v.innerHTML = `<h1>Comunidad</h1><div class="sub">Última subida: ${fecha(D.ultima_subida)} · ${num(D.aportes_repetidos)} partidas aportadas por más de una persona (guardadas una sola vez)</div>
     <div class="grid2" style="margin-top:18px">

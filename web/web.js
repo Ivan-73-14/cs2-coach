@@ -27,7 +27,7 @@ function motor(avance) {
 }
 
 // ---------- base común (anónima) ----------
-const api = (ruta, cuerpo, tipo = "application/json") => fetch(SUPA + ruta, {method: "POST", body: cuerpo, headers: {apikey: KEY, "Content-Type": tipo, Prefer: "return=minimal", ...(ruta.startsWith("/storage") ? {Authorization: "Bearer " + KEY} : {})}});
+const api = (ruta, cuerpo, tipo = "application/json") => fetch(SUPA + ruta, {method: "POST", body: cuerpo, headers: {apikey: KEY, "Content-Type": tipo, Prefer: "return=minimal"}});
 // Solo si ha dicho que sí. Manda todas las partidas guardadas que falten: las de antes de aceptar y las que fallaron sin conexión.
 let enviando = null;
 const aporta = () => enviando = enviando || envia().catch(e => console.warn("se reintentará:", e.message)).finally(() => enviando = null);
@@ -44,12 +44,9 @@ async function envia() {
         const r = await api("/rest/v1/partidas", JSON.stringify(f));
         if (r.status !== 201 && r.status !== 409) throw Error("la base respondió " + r.status);
         if (r.status === 409) await api("/rest/v1/aportes", JSON.stringify({partida: f.partida, subido_por: f.subido_por}));
-        if (reg.recorridos && reg.recorridos.length) {
-          const t = await api(`/storage/v1/object/trayectorias/${f.partida}.tray`, reg.recorridos, "application/octet-stream");
-          if (![200, 400, 409].includes(t.status)) throw Error("el almacén respondió " + t.status);   // 400/409: ya estaba
-        }
       }
-      delete reg.recorridos;
+      // versiones anteriores los guardaban aquí a la espera de subirlos; ahora se quedan en el navegador
+      if (reg.recorridos) { await pide(tabla("mapas", "readwrite").put(reg.recorridos, reg.id + "#recorridos")); delete reg.recorridos; }
       reg.subida = true;
       await pide(tabla("partidas", "readwrite").put(reg));
     }
@@ -135,9 +132,10 @@ async function analiza(archivos) {
       const recorridos = deHex((d.rc && d.rc.tr) || "");
       if (d.rc) delete d.rc.tr;
       const mapa = d.mapa2d; delete d.mapa2d;
-      const reg = {id: op.me + "/" + d.demo, me: op.me, datos: d, recorridos};
+      const reg = {id: op.me + "/" + d.demo, me: op.me, datos: d};
       const t = bd.transaction(["partidas", "mapas"], "readwrite");
       t.objectStore("partidas").put(reg); t.objectStore("mapas").put(mapa, reg.id);
+      t.objectStore("mapas").put(recorridos, reg.id + "#recorridos");   // precisos: no se suben, solo su resumen (rc.mv)
       await new Promise((ok, no) => { t.oncomplete = ok; t.onerror = t.onabort = () => no(Error("el navegador no deja guardar la partida (¿sin espacio o en modo privado?)")); });
       ultima = d.demo;
     } catch (e) { fallos.push(`${f.name}: ${e.message}`); }

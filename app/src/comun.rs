@@ -99,10 +99,14 @@ pub fn fila(m: &Value) -> Option<Value> {
         "datos": hex(&pack(&ps, &habitos(m))),
         "jugadores": format!("\\x{}", seudonimos(m)),
     });
-    // economía por ronda y defensa CT (JSON comprimido, ~0,7 KB)
+    // economía por ronda, defensa CT y resumen de movimiento (JSON comprimido). La base admite 12000 bytes: si una partida
+    // larguísima no cabe, va sin el resumen de movimiento
     if m["rc"].is_object() {
-        let z = miniz_oxide::deflate::compress_to_vec_zlib(&serde_json::to_vec(&m["rc"]).ok()?, 9);
-        if z.len() <= 12000 { row["detalle_rondas"] = json!(hex(&z)); }
+        let mut rc = m["rc"].clone();
+        let z = |rc: &Value| miniz_oxide::deflate::compress_to_vec_zlib(&serde_json::to_vec(rc).unwrap_or_default(), 9);
+        let mut b = z(&rc);
+        if b.len() > 12000 { rc.as_object_mut()?.remove("mv"); b = z(&rc); }
+        if b.len() <= 12000 { row["detalle_rondas"] = json!(hex(&b)); }
     }
     Some(row)
 }
@@ -146,6 +150,20 @@ mod tests {
         let j = f["jugadores"].as_str().unwrap();
         assert_eq!(j.len(), 2 + 2 * 32);
         assert!(j.starts_with("\\x") && j[2..34] != j[34..66]);
+    }
+
+    #[test]
+    fn si_el_resumen_no_cabe_se_manda_lo_demas() {
+        let mut m = partida("match730_1_2_3.dem", 6.0);
+        let lee = |f: &Value| -> Value {
+            let h = &f["detalle_rondas"].as_str().unwrap()[2..];
+            let b: Vec<u8> = (0..h.len()).step_by(2).map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap()).collect();
+            serde_json::from_slice(&miniz_oxide::inflate::decompress_to_vec_zlib(&b).unwrap()).unwrap()
+        };
+        m["rc"] = json!({"r": [[2, 800, 800, 0, 0]], "mv": {"t": ["2##$"]}});
+        assert_eq!(lee(&fila(&m).unwrap()), m["rc"]);
+        m["rc"]["mv"] = json!((0..2000).map(|i| sha(&i.to_string())).collect::<Vec<_>>());
+        assert_eq!(lee(&fila(&m).unwrap()), json!({"r": [[2, 800, 800, 0, 0]]}));
     }
 
     #[test]
